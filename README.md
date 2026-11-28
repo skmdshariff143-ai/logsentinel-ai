@@ -61,7 +61,7 @@ Measured by `npm run evaluate`, which writes `src/data/eval-metrics.json`. Datas
 | Accuracy | 0.9676 |
 | Confusion matrix | TP 975, FP 0, TN 2158, FN 105 |
 
-Latency (full parse and detect pipeline, mean and p95 of 20 runs after 3 warm-ups, on the author's machine): about 23.7 ms per 1,000 lines. The full 3,238-line run averages 76.7 ms, with p95 at 90.3 ms.
+Latency (full parse and detect pipeline, mean and p95 of 20 runs after 3 warm-ups, on the author's machine): about 11.3 ms per 1,000 lines. The full 3,238-line run averages 36.6 ms, with p95 at 44.0 ms.
 
 Recall per attack category:
 
@@ -151,7 +151,7 @@ npm run evaluate     # re-runs the benchmark, rewrites src/data/eval-metrics.jso
 npx tsx scripts/generate-samples.ts   # regenerate the demo logs in public/samples
 ```
 
-Test result at the time of writing: 8 test files, 182 tests passed (`npm test`, about 1.5 s).
+Test result at the time of writing: 9 test files, 201 tests passed (`npm test`, under 1 s).
 
 Optional: copy `.env.example` to `.env.local` and fill in the values you want. Nothing is required to run.
 

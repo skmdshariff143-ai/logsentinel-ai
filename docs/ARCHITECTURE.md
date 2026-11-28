@@ -149,7 +149,7 @@ Severity thresholds on `risk`: Critical at 85 or more, High at 65 or more, Mediu
 
 | Concern | Rules + anomaly (decides) | LLM-only | Our choice |
 |---|---|---|---|
-| Latency | Measured about 23.7 ms per 1,000 lines on the author's machine | A network call per line or batch; the playbook call has a 12 s timeout | Detect locally, call an LLM only for flagged events the user opens |
+| Latency | Measured about 11.3 ms per 1,000 lines on the author's machine | A network call per line or batch; the playbook call has a 12 s timeout | Detect locally, call an LLM only for flagged events the user opens |
 | Cost | No per-line cost | Per-token cost or free-tier quota burned by every benign line | LLM used only for playbook text, and optional |
 | Determinism | Same input gives the same verdict | Output can vary run to run | Verdict is deterministic; model temperature 0.2 applies only to playbook text |
 | Offline use | Works with no network | Needs a provider | Offline MITRE playbook as fallback |

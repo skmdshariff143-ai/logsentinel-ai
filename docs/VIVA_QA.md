@@ -4,7 +4,7 @@ Answers use only what is in the code and in `src/data/eval-metrics.json`. Where 
 
 ## 1. How does AI help in cyber security here, and where does it stop?
 
-Two kinds of automation are used. A statistical anomaly engine scores each line from numeric features, and an optional LLM (Gemini or Groq) writes the incident playbook. The detection verdict comes from deterministic rules plus the anomaly score, never from the LLM. That keeps the part that must be reliable testable (182 passing tests) and limits the LLM to drafting text an analyst reviews. Nothing the app suggests is executed automatically.
+Two kinds of automation are used. A statistical anomaly engine scores each line from numeric features, and an optional LLM (Gemini or Groq) writes the incident playbook. The detection verdict comes from deterministic rules plus the anomaly score, never from the LLM. That keeps the part that must be reliable testable (201 passing tests) and limits the LLM to drafting text an analyst reviews. Nothing the app suggests is executed automatically.
 
 ## 2. How does your anomaly detection work, and does it help?
 
@@ -28,7 +28,7 @@ Entropy of a string is H = -sum(p * log2 p) over its characters, where p is each
 
 ## 6. Why hybrid instead of just an LLM?
 
-Latency (about 23.7 ms per 1,000 lines locally versus network calls and a 12 s timeout), cost (no per-line quota use), determinism (same file, same verdict), offline operation, prompt-injection exposure (log text never decides the verdict), and explainability (rule IDs and triggers can be checked). The LLM is used where it is strong: turning an already-flagged event into readable remediation text. The EvalTab in the app makes the same argument; the numbers behind it are the measured latency and the ablation above.
+Latency (about 11.3 ms per 1,000 lines locally versus network calls and a 12 s timeout), cost (no per-line quota use), determinism (same file, same verdict), offline operation, prompt-injection exposure (log text never decides the verdict), and explainability (rule IDs and triggers can be checked). The LLM is used where it is strong: turning an already-flagged event into readable remediation text. The EvalTab in the app makes the same argument; the numbers behind it are the measured latency and the ablation above.
 
 ## 7. How did you evaluate it, and what are the limits of a synthetic benchmark?
 
