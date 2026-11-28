@@ -45,3 +45,6 @@ next-env.d.ts
 CLAUDE.md
 .env
 .env.local
+.claude-flow/
+.swarm/
+!.env.example
