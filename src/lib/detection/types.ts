@@ -48,6 +48,8 @@ export interface RuleResult {
 export interface AnomalyResult {
   score: number; // 0-100
   triggers: string[];
+  /** Signals that contributed to the score; lets fusion tell entropy/length-only evidence from corroborated evidence. */
+  drivers?: ('entropy' | 'length' | 'burst' | 'errorRate' | 'enumeration')[];
   features: {
     entropy: number;
     burstRate: number;

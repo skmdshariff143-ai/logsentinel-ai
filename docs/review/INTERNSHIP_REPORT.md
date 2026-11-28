@@ -37,7 +37,7 @@ Signature: ____________    Date: ____________
 
 ## 1. Abstract
 
-Security operations centres receive far more alerts than analysts can read, and noisy tools train analysts to ignore them. LogSentinel AI is a web dashboard that reads Apache access logs and SSH authentication logs, flags attacks, explains each verdict, and drafts an incident playbook mapped to MITRE ATT&CK. It uses three layers. A rule engine with 29 rule IDs plus per-IP behaviour rules decides what is an attack. A statistical anomaly engine scores Shannon entropy, burst rate, error ratio, unique endpoint ratio and payload length. A fusion step combines both into a 0 to 100 risk score. Only for flagged events, an optional language model (Gemini or Groq) writes the playbook, and a built-in offline MITRE playbook takes over when no key is set. On a synthetic benchmark of 3,238 lines, the system reached precision 1.0000, recall 0.9028, F1 0.9489 and a false positive rate of 0.0000. The benchmark was generated alongside the rules, so real-world results will be lower. The anomaly layer alone has recall 0.0065, so it adds explainability and a capped safety net, not measured lift.
+Security operations centres receive far more alerts than analysts can read, and noisy tools train analysts to ignore them. LogSentinel AI is a web dashboard that reads Apache access logs and SSH authentication logs, flags attacks, explains each verdict, and drafts an incident playbook mapped to MITRE ATT&CK. A rule engine with 29 rule IDs plus per-IP behaviour rules decides what is an attack. A statistical anomaly engine scores entropy, burst rate, error ratio and payload length, and a fusion step combines both into a 0 to 100 risk score. An optional language model (Gemini or Groq) writes the playbook for flagged events only, with an offline fallback. A webhook endpoint, `POST /api/ingest`, scores live log lines through the same pipeline and feeds a Live Stream tab. Benign high-entropy tokens such as JWTs, UUIDs and OAuth parameters are discounted before anomaly scoring. On a synthetic benchmark of 3,450 lines, the system reached precision 1.0000, recall 0.9056, F1 0.9504 and a false positive rate of 0.0000. The benchmark was generated alongside the rules, so real-world results will be lower. The anomaly layer alone has recall 0.0063, so it adds explainability, not measured lift.
 
 <div style="page-break-after: always;"></div>
 
@@ -92,7 +92,9 @@ LogSentinel AI splits the job. Deterministic code (rules, anomaly statistics, fu
 ```mermaid
 flowchart LR
   U("Upload or demo preset") --> A("POST /api/analyze")
+  W("Webhook or live feed") --> I("POST /api/ingest")
   A --> P("Parser: Apache and SSH")
+  I --> P
   P --> R("Layer 1: Rule engine")
   P --> N("Layer 2: Anomaly engine")
   R --> F("Risk fusion")
@@ -104,9 +106,11 @@ flowchart LR
   C --> T("Triage panel")
   D --> H("History: Supabase or localStorage")
   H --> X("PDF and CSV reports")
+  I --> S("Ingest store: Supabase or memory")
+  S -->|"GET /api/ingest"| D
 ```
 
-The rule engine and anomaly engine run on the server in the Node runtime. History and reports run in the browser.
+The rule engine and anomaly engine run on the server in the Node runtime. History and reports run in the browser. `/api/ingest` uses the same detection pipeline as `/api/analyze` and also stores the scored events so the Live Stream tab can read them back.
 
 ### 4.2 Parsing
 
@@ -145,7 +149,7 @@ The confidence of a line is the highest matching rule confidence plus 2 for each
 
 ### 4.4 Layer 2: statistical anomaly engine
 
-The payload is the URL path for Apache and the username for SSH. Per-IP statistics are computed over the whole file. Shannon entropy of the payload is
+The payload is the URL path for Apache and the username for SSH. Per-IP statistics are computed over the whole file (for `/api/ingest`, over the lines of one request). Shannon entropy of the payload is
 
 H = −Σ p · log2 p
 
@@ -161,13 +165,17 @@ where p is the relative frequency of each character. Each signal adds points whe
 
 Each fired trigger adds a readable string, such as "High URL entropy: 4.71 bits", that the dashboard shows to the analyst.
 
+**Benign high-entropy discount.** Legitimate web traffic carries long random-looking values. Before entropy and the length z-score are computed, `discountBenignTokens` replaces these with a fixed placeholder: JWTs, UUIDs, the values of OAuth and session parameters (`code`, `state`, `token`, `access_token`, `id_token`, `refresh_token`, `nonce`, `session_state`, `sid`, `v`), paths under `/_next/static/`, and hashed static asset file names. This changes anomaly scoring only. The rule engine still reads the original path, so an attack placed inside one of these parameters is still matched by Layer 1. When a discount applies, the trigger "Benign high-entropy token discounted (...)" is added, and the anomaly result records which signals drove the score (`drivers`).
+
 ### 4.5 Risk fusion
 
 From `src/lib/detection/fusion.ts`:
 
 ```
 if rules matched:  risk = min(100, round(rule.confidence + 0.1 * anomaly.score))
-else:              risk = min(64, anomaly.score)
+else:              risk = min(cap, anomaly.score)
+                   cap = 19 (UNCORROBORATED_CAP) if every driver is entropy or length
+                   cap = 64 (ANOMALY_ONLY_CAP) otherwise
 
 isThreat = risk >= 40
 ```
@@ -180,7 +188,7 @@ isThreat = risk >= 40
 | Low | 20 or more |
 | Benign | below 20 |
 
-A line is a threat from Medium upward. The cap of 64 means anomaly evidence alone can never exceed Medium. If no rule matched and the line is a threat, its category is "Anomalous Behavior". The function also has `rules` and `anomaly` modes, which the benchmark uses for the ablation.
+A line is a threat from Medium upward. The cap of 64 means anomaly evidence alone can never exceed Medium. When the anomaly score comes only from entropy and length, with no burst, error-ratio or enumeration corroboration, the cap is 19 and the line stays Benign. The trade-off is that this also removes the anomaly-only safety net for non-signature high-entropy payloads (for example encoded shellcode in an OAuth or session parameter), which now stay Benign unless a rule matches or the same IP shows burst or error behaviour. If no rule matched and the line is a threat, its category is "Anomalous Behavior". The function also has `rules` and `anomaly` modes, which the benchmark uses for the ablation.
 
 ### 4.6 Layer 3: playbook generation
 
@@ -225,7 +233,7 @@ Prompt-level delimiting is a mitigation, not a guarantee. The engine-owned verdi
 
 ### 5.2 Dashboard
 
-The dashboard has four tabs.
+The dashboard has five tabs.
 
 | Tab | Content |
 |---|---|
@@ -233,6 +241,7 @@ The dashboard has four tabs.
 | Incident Triage & AI Playbooks | Flagged events table and a detail drawer showing rule IDs, confidence, anomaly triggers, feature values and the playbook |
 | Model Evaluation | Reads `src/data/eval-metrics.json` and shows the benchmark |
 | Scan History & Reports | Saved scans, PDF and CSV download |
+| Live Stream | Start/Pause Live Feed, live KPIs, 60 second timeline, live alert feed, copyable curl and PowerShell snippets (see 5.10) |
 
 Input is a drag-and-drop `.log` or `.txt` file, or one of three demo presets: Clean Apache, Web Attack Simulation and SSH Brute-Force.
 
@@ -242,6 +251,7 @@ Input is a drag-and-drop `.log` or `.txt` file, or one of three demo presets: Cl
 |---|---|---|
 | `/api/analyze` | POST | Body `{ "text": string }`. Returns 400 for invalid JSON or a non-string `text`, and 413 above 2,000,000 characters or 20,000 lines. Runs `analyzeLogs`. |
 | `/api/playbook` | POST | Validates `event` (category, severity, numeric risk score) and `provider` (`auto`, `gemini`, `groq`, `offline`); optional `x-llm-api-key` header. Fields are length-limited. |
+| `/api/ingest` | POST, GET | POST scores log lines (see 5.10). GET returns the stored feed after a cursor. |
 | `/api/health` | GET | Returns `status` and which provider keys are set, as booleans. Reads the environment at request time. |
 
 The UI also rejects files over 2 MB and any extension other than `.log` or `.txt`.
@@ -253,26 +263,28 @@ The UI also rejects files over 2 MB and any extension other than `.log` or `.txt
 
 ### 5.5 Persistence
 
-`src/lib/storage/history.ts` writes to a Supabase `scans` table when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set. Otherwise, or on any Supabase error, it uses localStorage under the key `logsentinel.history`. It keeps the last 20 scans and the top 300 flagged events of each scan. The policies in `schema.sql` are demo grade and must be tightened before real logs are stored.
+`src/lib/storage/history.ts` writes to a Supabase `scans` table when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set. Otherwise, or on any Supabase error, it uses localStorage under the key `logsentinel.history`. It keeps the last 20 scans and the top 300 flagged events of each scan. The same file defines an `ingest_events` table for the live feed (identity `seq`, `received_at`, `source`, `event` as jsonb) with insert and select policies for the anon key. The policies in `schema.sql` are demo grade and must be tightened before real logs are stored.
 
 ### 5.6 Engineering lesson: regular-expression denial of service
 
 A SQL comment pattern could backtrack heavily on crafted input, which is a ReDoS risk when the input comes from attackers. Two fixes are in the code. The inline SQL comment inside the whitespace pattern used by SQLI-001 is written as a bounded, non-ambiguous pattern (`WS` in `ruleEngine.ts`). Each log line is also truncated to 8,000 characters (`MAX_LINE` in `parser.ts`) before any regular expression runs. The lesson: a detector that parses hostile text must itself be hardened against hostile text.
 
+The lesson came up again with the benign-token discount. A new regex for hashed asset names was found quadratic in code review: long runs of `-` made failed matches grow with the square of the input. The fix uses bounded quantifiers (`{6,64}` for hashes, bounded JWT segments) and an extension prefilter, so the hash scan runs only when the path ends in an asset extension. Adversarial 40-line inputs now run in about 140 ms or less.
+
 ### 5.7 Deployment
 
-The app is deployed on Vercel at https://logsentinel-ai.vercel.app/ and runs with no required environment variables. Optional variables are `GEMINI_API_KEY`, `GROQ_API_KEY`, `GEMINI_MODEL`, `GROQ_MODEL` and the two Supabase variables.
+The app is deployed on Vercel at https://logsentinel-ai.vercel.app/ and runs with no required environment variables. Optional variables are `GEMINI_API_KEY`, `GROQ_API_KEY`, `GEMINI_MODEL`, `GROQ_MODEL`, the two Supabase variables and `INGEST_TOKEN`.
 
 ### 5.8 Testing
 
 Command run for this report: `timeout 120s npx vitest run`.
 
 ```
-Test Files  9 passed (9)
-     Tests  201 passed (201)
+Test Files  14 passed (14)
+     Tests  252 passed (252)
 ```
 
-Test files sit in `__tests__` folders under `src/lib/detection`, `src/lib/playbook` and `src/app/api`, plus `src/lib/report/csv.test.ts`.
+Test files sit in `__tests__` folders under `src/lib/detection`, `src/lib/playbook` and `src/app/api` (including the ingest route and the suppression and ReDoS tests), plus `*.test.ts` files beside the helpers in `src/lib/report` and `src/lib/client`.
 
 ### 5.9 Demo presets, measured
 
@@ -284,13 +296,23 @@ Running `analyzeLogs` on the three bundled demo logs gives:
 | web-attack-apache | 250 | 90 | 87 | 3 | SQL Injection 22, Vulnerability Scanner 16, Command Injection 16, Cross-Site Scripting 20, Path Traversal 16 |
 | ssh-bruteforce | 200 | 121 | 121 | 0 | Brute Force 71, Credential Stuffing 50 |
 
+### 5.10 Real-time log stream and webhook ingestion
+
+`POST /api/ingest` accepts `{"logLine": string | string[]}` (or `logLines`): at most 500 lines per request and 8,000 characters per line (HTTP 413 above that, 400 for bad JSON or types). It runs the same hybrid pipeline as `/api/analyze` and returns the scored events with `latencyMs`. Lines in one request are analysed together, so per-IP context is kept inside a batch: six failed SSH logins in one array are flagged as Brute Force. `GET /api/ingest?since=<seq|latest>` returns the stored feed after a cursor.
+
+- Store: the Supabase table `ingest_events` when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, otherwise an in-memory ring buffer of 500 events. A Supabase error falls back to memory.
+- Serverless limit: memory is reliable on a local server but best-effort across Vercel serverless instances, because each instance has its own memory. Cross-terminal webhook delivery on the live site is therefore reliable only when Supabase is configured.
+- Access: an optional `INGEST_TOKEN` makes the `x-ingest-token` header mandatory on POST and GET. CORS is open so webhooks can call the endpoint.
+- Live Stream tab: Start/Pause Live Feed posts mixed Apache and SSH traffic at about 1 to 2 events per second, and a 2 second poll reads the feed back. Events that arrived through the webhook carry a Webhook badge. A "Fire test attack now" button and copyable curl and PowerShell snippets let the viewer send an attack from a terminal.
+- Measured locally (POST `latencyMs`): a single SQL injection line scored Critical in 0.39 ms, and a 6-line SSH batch scored Critical Brute Force in 0.98 ms. Both curl requests appeared in the dashboard's live feed within one 2 second poll.
+
 <div style="page-break-after: always;"></div>
 
 ## 6. Experimental Evaluation and Results
 
 ### 6.1 Setup
 
-`npm run evaluate` runs `scripts/evaluate.ts`, which generates a labeled dataset with `scripts/eval-data.ts`, runs the detector, and writes `src/data/eval-metrics.json`. The dataset has 3,238 lines: 1,080 attack and 2,158 benign, in Apache and SSH formats. A line counts as detected when it is flagged as a threat, whether or not the category label matches. All numbers below come from that file.
+`npm run evaluate` runs `scripts/evaluate.ts`, which generates a labeled dataset with `scripts/eval-data.ts`, runs the detector, and writes `src/data/eval-metrics.json`. The dataset has 3,450 lines: 1,112 attack and 2,338 benign, in Apache and SSH formats. It includes about 212 benign high-entropy hard negatives (OAuth callbacks, JWT and UUID paths, hashed assets) and 32 attacks hidden in `state`, `token`, `nonce`, `sid`, `id_token` and `session_state` parameters. A line counts as detected when it is flagged as a threat, whether or not the category label matches. All numbers below come from that file.
 
 **The benchmark is synthetic.** The dataset generator and the detection rules were written by the same author, so they share assumptions. The results work as a regression check, not as a claim about real traffic.
 
@@ -299,50 +321,50 @@ Running `analyzeLogs` on the three bundled demo logs gives:
 | Metric | Hybrid |
 |---|---|
 | Precision | 1.0000 |
-| Recall | 0.9028 |
-| F1 | 0.9489 |
+| Recall | 0.9056 |
+| F1 | 0.9504 |
 | False positive rate (FPR) | 0.0000 |
-| Accuracy | 0.9676 |
-| Avg latency | 36.6039 ms per full 3,238-line batch |
-| p95 latency | 44.0119 ms per full 3,238-line batch |
-| Latency per 1,000 lines | 11.3045 ms |
+| Accuracy | 0.9696 |
+| Avg latency | 47.8702 ms per full 3,450-line batch |
+| p95 latency | 55.9612 ms per full 3,450-line batch |
+| Latency per 1,000 lines | 13.8754 ms |
 
-Latency is the full parse and detect pipeline on the author's machine: mean and p95 over 20 runs of the whole 3,238-line dataset, after 3 warm-up runs. It is about 11.3 ms per 1,000 lines. It is not a per-line figure.
+Latency is the full parse and detect pipeline on the author's machine: mean and p95 over 20 runs of the whole 3,450-line dataset, after 3 warm-up runs. It is about 13.88 ms per 1,000 lines; the increase over the previous run comes from the extra token normalisation. It is not a per-line figure.
 
 ### 6.3 Confusion matrix
 
 | | Predicted threat | Predicted benign |
 |---|---|---|
-| Actual attack (1,080) | TP 975 | FN 105 |
-| Actual benign (2,158) | FP 0 | TN 2,158 |
+| Actual attack (1,112) | TP 1,007 | FN 105 |
+| Actual benign (2,338) | FP 0 | TN 2,338 |
 
 ### 6.4 Per-category recall
 
 | Category | Detected / lines | Recall |
 |---|---|---|
-| Path Traversal | 70 / 70 | 1.0000 |
-| Cross-Site Scripting | 90 / 90 | 1.0000 |
+| Path Traversal | 75 / 75 | 1.0000 |
+| Cross-Site Scripting | 99 / 99 | 1.0000 |
 | Credential Stuffing | 158 / 158 | 1.0000 |
 | Brute Force | 362 / 380 | 0.9526 |
-| Command Injection | 59 / 70 | 0.8429 |
+| Command Injection | 71 / 82 | 0.8659 |
 | Vulnerability Scanner | 153 / 192 | 0.7969 |
-| SQL Injection | 83 / 120 | 0.6917 |
+| SQL Injection | 89 / 126 | 0.7063 |
 
 ### 6.5 Ablation
 
 | Mode | Precision | Recall | F1 | FPR |
 |---|---|---|---|---|
-| Hybrid | 1.0000 | 0.9028 | 0.9489 | 0.0000 |
-| Rules only | 1.0000 | 0.9028 | 0.9489 | 0.0000 |
-| Anomaly only | 1.0000 | 0.0065 | 0.0129 | 0.0000 |
+| Hybrid | 1.0000 | 0.9056 | 0.9504 | 0.0000 |
+| Rules only | 1.0000 | 0.9056 | 0.9504 | 0.0000 |
+| Anomaly only | 1.0000 | 0.0063 | 0.0125 | 0.0000 |
 
-On this dataset the hybrid result equals the rules-only result. The anomaly layer alone detects almost nothing (recall 0.0065). It therefore contributes explainability (the triggers shown to the analyst) and a safety net capped at Medium severity, not measured lift.
+On this dataset the hybrid result equals the rules-only result. The anomaly layer alone detects almost nothing (recall 0.0063). It therefore contributes explainability (the triggers shown to the analyst) and a safety net capped at Medium severity, not measured lift.
 
 ### 6.6 False positives and false negatives
 
 **False positives: none, after one fix.** The first benchmark run exposed false positives. Benign users who share a NAT address have many successful logins and a few failed ones, and the SSH overall-failure rule flagged them. One general precision guard was added: the rule now ignores IPs whose failures do not exceed twice their accepted logins. The reported precision is the value after this fix. This is a form of looking at test data, and it is stated here for that reason. The rules were otherwise written from general security knowledge and not tuned against individual evaluation lines.
 
-**False negatives: 105 lines.** They come from the categories in the per-category table, and SQL injection has the lowest recall (0.6917). Per the `notes` field of the metrics file, the dataset includes variants that signature rules are expected to miss:
+**False negatives: 105 lines.** They come from the categories in the per-category table, and SQL injection has the lowest recall (0.7063). Per the `notes` field of the metrics file, the dataset includes variants that signature rules are expected to miss:
 
 - slow-and-low scanning and password guessing, which stay under the per-IP thresholds;
 - blind boolean SQL injection;
@@ -350,11 +372,15 @@ On this dataset the hybrid result equals the rules-only result. The anomaly laye
 
 The 105 lines have not been broken down individually by cause.
 
+**High-entropy hard negatives and hidden attacks.** The 212 benign high-entropy lines produce no false positives, and all 32 attacks hidden inside token parameters are detected, because the rules read the original path. The previous engine scored the new benign lines identically, since a single request could not cross the threat threshold on entropy alone. The suppression therefore shows no metric change on this benchmark. It makes the verdicts easier to explain and guards against regressions; it is not measured lift.
+
 **Edge cases.**
 
 - Anomaly evidence alone is capped at risk 64, so it cannot reach High or Critical.
-- Entropy contributes at most 20 points, below the threat threshold of 40, so it cannot flag a line alone. Legitimate long tokens, such as session IDs in URLs, also have high entropy.
-- Per-IP behaviour is computed within one uploaded file only. There is no streaming and no state between uploads.
+- Entropy contributes at most 20 points, below the threat threshold of 40, so it cannot flag a line alone. Known benign tokens are replaced before scoring, and entropy-or-length-only evidence is capped at 19 (Benign).
+- A non-signature high-entropy payload inside a suppressed parameter, such as encoded shellcode, has lost the anomaly safety net.
+- Per-IP behaviour is computed within one uploaded file or one ingest request only. There is no sliding window and no state between requests.
+- Without Supabase, the ingest feed is a 500-event memory buffer that is best-effort on serverless hosts.
 - Lines that are neither Apache nor SSH are marked unknown and are not flagged.
 
 ### 6.7 Threats to validity
@@ -362,6 +388,7 @@ The 105 lines have not been broken down individually by cause.
 - **Self-authored data.** The same author wrote the generator and the rules. Perfect precision is partly a product of shared assumptions.
 - **Synthetic traffic.** Real traffic is messier. Expect real-world precision and recall to be lower than reported.
 - **Tuning exposure.** One precision guard was added after seeing false positives on the benchmark.
+- **No lift from suppression.** The added hard negatives did not change any metric, so they cannot show that the discount improves detection.
 - **Label definition.** Recall counts any threat flag, even when the category label differs.
 - **Single machine.** Latency was measured on one machine and depends on its hardware.
 - **No public dataset.** No published labeled log dataset has been evaluated.
@@ -370,13 +397,13 @@ The 105 lines have not been broken down individually by cause.
 
 ## 7. Conclusion and Future Scope
 
-LogSentinel AI shows that a SOC log analyzer can keep the verdict in deterministic code and use a language model only for response text. On a synthetic 3,238-line benchmark, it reached precision 1.0000, recall 0.9028 and F1 0.9489. The 105 missed lines concentrate in SQL injection, vulnerability scanning and command injection. The anomaly layer adds explainability but no measured lift. The application works with zero configuration, because the offline MITRE playbook replaces the model when no key is set.
+LogSentinel AI shows that a SOC log analyzer can keep the verdict in deterministic code and use a language model only for response text. On a synthetic 3,450-line benchmark, it reached precision 1.0000, recall 0.9056 and F1 0.9504. The 105 missed lines concentrate in SQL injection, vulnerability scanning and command injection. The anomaly layer adds explainability but no measured lift. A webhook endpoint now scores live log lines through the same pipeline, with a Live Stream tab that shows them as they arrive; on the live site its cross-instance delivery is reliable only with Supabase configured. The application works with zero configuration, because the offline MITRE playbook replaces the model when no key is set.
 
 Future scope:
 
-- Real-time SIEM ingestion through webhooks, and syslog streaming with sliding-window per-IP state in a shared store.
-- Custom Sigma rule support, so analysts can add detections without changing code.
-- Authentication, per-user row-level security and rate limiting on the API routes. Today `/api/analyze` and `/api/playbook` have none.
+- Syslog or Kafka streaming with sliding-window per-IP state in a shared store. Webhook ingestion is implemented; continuous streaming is not.
+- Custom Sigma rule support, so analysts can add detections without changing code, and persistent SIEM integration.
+- Authentication, per-user row-level security and rate limiting on the API routes. Today `/api/analyze` and `/api/playbook` have none, and `/api/ingest` is protected only when `INGEST_TOKEN` is set.
 - Evaluation on real labeled log datasets and on logs written by an independent author, with a cause breakdown of the 105 missed lines.
 - More log formats (nginx, other auth log variants, Windows events).
 
