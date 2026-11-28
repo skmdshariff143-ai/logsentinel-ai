@@ -28,7 +28,57 @@ Alert fatigue is the usual failure of log tooling: too many weak signals, no rea
 - Custom detection rules that run only in your browser.
 - Webhook ingestion at `POST /api/ingest` with a live feed tab.
 - PDF incident report, CSV export and scan history.
-- Five dashboard tabs: Threat Overview, Incident Triage and AI Playbooks, Model Evaluation, Scan History and Reports, Live Stream.
+- Everyday Threat Inspector: paste a suspicious link, email, text message or copy-pasted command and get a Safe, Suspicious or Dangerous verdict with plain-English reasons, offline.
+- Six dashboard tabs: Threat Overview, Incident Triage and AI Playbooks, Model Evaluation, Scan History and Reports, Live Stream, Threat Inspector.
+
+## Everyday Threat Inspector
+
+The Threat Inspector tab is for people who are not security staff. Paste a suspicious URL, an email, SMS or chat message, or a command a web page told you to copy and run (the "ClickFix" trick), and check it before you trust it. The result is a verdict, the red flags behind it, and what to do next.
+
+- Modes: Auto, URL, Message, Command. Auto picks the mode from the text.
+- Four one-click examples: Safe Link, Fake Invoice Phishing Email, Credential-Harvesting URL, Malicious Copy-Paste Command (ClickFix).
+- Deterministic offline heuristics. A URL is never fetched or resolved, and nothing you paste is opened or run.
+
+What each mode checks:
+
+| Mode | Main checks |
+|---|---|
+| URL | IP-address and encoded-IP hosts; punycode and mixed-script hosts; brand lookalikes (confusable-character skeleton plus bounded edit distance, with an allowlist of official domains); a decoy brand in the subdomain; risky TLDs; credential paths such as login and reset-MFA; link shorteners; `@` userinfo tricks; open redirects; non-http schemes; login pages on free hosting |
+| Message | urgency and threats; payment, invoice, gift-card and wire-transfer pressure; delivery and customs-fee lures; callback phone-number lures; one-time-code and MFA requests; impersonation; attachment lures; From and Reply-To mismatch; every URL embedded in the text |
+| Command | pipe-to-shell (Dangerous, or Suspicious when the host is a known vendor installer); encoded PowerShell, which is decoded and inspected again; hidden-window and bypass flags; mshta, certutil, bitsadmin, rundll32, regsvr32; destructive commands; persistence; Defender tampering; ClickFix lure text |
+
+Result fields:
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `Safe`, `Suspicious` or `Dangerous`: a score of 70 or more is Dangerous, 30 to 69 is Suspicious, below 30 is Safe |
+| `riskScore` | 0 to 100 |
+| `threatCategory` | for example Credential Phishing URL, Invoice / Payment Fraud, ClickFix Malicious Command, or Benign |
+| `redFlags` | list of `{title, evidence, plainEnglishWhy, severity}` |
+| `whatToDoNow`, `howToPreventNextTime` | plain-language next steps |
+| `latencyMs`, `engine` | processing time and `offline`, `gemini` or `groq` |
+
+Safe means no known red flags were found. It is not a guarantee.
+
+### API: `POST /api/inspect`
+
+Body: `{"input": "...", "mode": "auto", "explainWithAI": false, "provider": "auto"}`. Only `input` is required (at most 20,000 characters; empty input returns 400, longer input 413). `mode` is `auto`, `url`, `message` or `command`. `provider` is `auto`, `gemini` or `groq`. An optional `x-llm-api-key` header is used only when `explainWithAI` is true.
+
+```bash
+curl -X POST https://logsentinel-ai.vercel.app/api/inspect   -H "Content-Type: application/json"   -d '{"input": "http://login.microsoftonline.com.secure-verify-account.top/reset-mfa?user=jane.doe%40example.com", "mode": "url"}'
+```
+
+The example URL is never contacted; it scores Dangerous (100) as a credential-phishing link.
+
+### Optional AI explanations
+
+Off by default for every check. The "Explain with AI" box appears only when a provider key is configured (a server key or a key pasted in the dashboard). When ticked, the pasted text (cut to 2,000 characters and delimited as untrusted data) is sent to Gemini or Groq. The model can only reword the plain-English text. The verdict, score, category and red flags always come from the local checks, and any provider error falls back to the offline explanation with a `fallbackReason`.
+
+### Measured behavior
+
+- Linear-time scanning: adversarial 20,000-character inputs took 1.5 ms or less locally.
+- The four examples score Safe 0, Dangerous 100, Dangerous 85 and Dangerous 100. `login.microsoftonline.com` and `accounts.google.com` score Safe.
+- Limits: the checks are heuristics with English-centric phrase lists, and there are no reputation or threat-intelligence lookups, by design. The registrable domain is found with a heuristic, not the full public suffix list. Some lures score only Suspicious (a CEO gift-card request scored 31), so verify through a channel you already trust even when the verdict is not Dangerous.
 
 ## Supported log formats
 
@@ -274,13 +324,14 @@ logsentinel-ai/
 │   ├── generate-samples.ts    writes the demo logs into public/samples
 │   └── loggen.ts              shared log-line helpers and seeded RNG
 ├── src/
-│   ├── app/api/               analyze, playbook, health, ingest routes
-│   ├── components/            dashboard, charts, triage, rules, eval, live, history
+│   ├── app/api/               analyze, playbook, health, ingest, inspect routes
+│   ├── components/            dashboard, charts, triage, rules, eval, live, history, inspector
 │   ├── data/eval-metrics.json benchmark output
 │   └── lib/
 │       ├── detection/         parser, ruleEngine, anomalyEngine, fusion, types
 │       ├── playbook/          offline MITRE playbooks, LLM client, command filter
 │       ├── ingest/            ingest store (Supabase or memory)
+│       ├── inspector/         Threat Inspector: url, message, command, scoring, explain, examples
 │       ├── rules/             custom rules: types, validation, storage, scoring
 │       ├── report/            pdf, csv, defense exports
 │       ├── storage/           scan history, schema.sql
@@ -295,7 +346,7 @@ logsentinel-ai/
 npm test
 ```
 
-Last run (`npx vitest run`): 19 test files, 372 tests passed in about 1 second. Tests sit next to the code in `__tests__` folders and as `*.test.ts` files. They cover the parsers, rules, fusion, ReDoS bounds, playbook fallback, API routes, defense exports and custom-rule validation.
+Last run (`npx vitest run`): 27 test files, 531 tests passed in about 1 second. Tests sit next to the code in `__tests__` folders and as `*.test.ts` files. They cover the parsers, rules, fusion, ReDoS bounds, playbook fallback, API routes, defense exports, custom-rule validation and the Threat Inspector checks and API route.
 
 ## Limitations and roadmap
 
@@ -307,6 +358,7 @@ Limitations:
 - Benign-token suppression removes the anomaly-only safety net for high-entropy payloads with no rule signature inside the suppressed parameters.
 - `/api/analyze` and `/api/playbook` have no authentication or rate limiting; `/api/ingest` has none unless `INGEST_TOKEN` is set.
 - Containment commands and exports are suggestions. Nothing is executed by the app.
+- The Threat Inspector is heuristic: English-centric phrase lists, no reputation lookups, and a heuristic registrable-domain split. Safe is not a guarantee.
 
 Roadmap (not implemented):
 
@@ -314,3 +366,4 @@ Roadmap (not implemented):
 - Sigma rule import.
 - Authentication, per-user row-level security and rate limiting.
 - Evaluation on real labeled log data.
+- Threat Inspector: a labeled evaluation set of real phishing and ClickFix samples, more languages for the message phrase lists, and rate limiting on `/api/inspect`.

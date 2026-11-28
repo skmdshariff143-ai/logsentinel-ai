@@ -8,7 +8,7 @@ LogSentinel AI is an open-source SOC log analyzer and incident responder. Its on
 flowchart TD
   subgraph Browser
     IN["Upload .log/.txt or demo preset"]
-    DASH["Dashboard: Overview, Triage, Evaluation, History, Live Stream"]
+    DASH["Dashboard: Overview, Triage, Evaluation, History, Live Stream, Threat Inspector"]
     HOOK["Webhook or Live Stream generator"]
     CR["Custom rules (localStorage)"]
     TRI["Triage drawer: playbook panel"]
@@ -227,6 +227,35 @@ sequenceDiagram
 - Store: with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set, events are inserted into `ingest_events` (identity `seq`, `received_at`, `source`, `event` as jsonb). Otherwise, or if Supabase errors, they go to an in-memory ring buffer of 500 events. Raw lines are cut at 2,000 characters before storage. The POST response reports which backend served it in `stored`.
 - Serverless limit: the memory buffer lives in one process. On Vercel, a POST and the next poll can be served by different instances that do not share memory, so webhook events can be missed. The feed is reliable across instances only with Supabase configured. Locally, one dev server holds one buffer, so memory mode is reliable.
 - Live Stream tab: a generator posts mixed Apache and SSH traffic (about 1 to 2 events per second, source `live-feed`) and a separate poller reads the feed every 2 s. Events with source `webhook` get a Webhook badge. The tab shows four KPIs, a 60 second timeline in 5 second buckets, and curl and PowerShell snippets.
+
+## Everyday Threat Inspector (`src/lib/inspector/`, `src/app/api/inspect/route.ts`)
+
+A second, independent pipeline for non-technical users. It checks one pasted URL, message or command and returns a verdict with plain-English reasons. It shares no code with the log pipeline.
+
+```mermaid
+flowchart TD
+  IN["Pasted input (max 20,000 chars)"] --> DM["detectMode: auto, url, message or command"]
+  DM --> URL["analyzeUrl"]
+  DM --> MSG["analyzeMessage"]
+  DM --> CMD["analyzeCommand"]
+  URL --> SC["scoring: weighted flags to riskScore, verdict, category"]
+  MSG --> SC
+  CMD --> SC
+  SC --> RES["InspectResult (engine offline)"]
+  RES -->|"only if explainWithAI is true and a key exists"| EX["explain: Gemini or Groq rewrites wording"]
+  EX --> OUT["Result with reworded text, or offline fallback on any error"]
+  RES --> OUT
+```
+
+- Mode detection (`index.ts`): command-like text (known shell or Windows tools, pipe-to-shell, encoded PowerShell) is a command, a single whitespace-free token that looks like an address is a URL, and everything else is a message. A mode chosen in the UI or API skips detection.
+- Analyzers return flags `{title, evidence, plainEnglishWhy, severity}` plus an internal threat category and optional weight. They never fetch or resolve a URL and never execute input. A thrown error yields no flags instead of a failure.
+- Scoring (`scoring.ts`): flag weights (high 45, medium 17, low 6, or an explicit override) are sorted from largest to smallest and each is multiplied by 0.8 to the power of its position, summed and capped at 100. A score of 70 or more is Dangerous, 30 to 69 Suspicious, below 30 Safe. The category comes from the heaviest flag, with ties broken by a fixed priority list. The advice text for each category is fixed.
+- Performance: scanning is linear-time. 20,000-character adversarial inputs measured 1.5 ms or less locally.
+- Route (`POST /api/inspect`): validates the JSON body (400 for bad JSON, mode, provider or flag types; 413 above 20,000 characters), runs `inspect`, and calls the explainer only when `explainWithAI` is `true`. The optional `x-llm-api-key` header is forwarded only to the chosen provider and is never logged or returned.
+
+AI boundary: the model never decides anything. `enhanceExplanation` sends the verdict and category as fixed values, the flag titles and evidence, and the pasted text cut to 2,000 characters inside an `<<<UNTRUSTED_INPUT ... UNTRUSTED_INPUT>>>` block with control characters and delimiter runs removed. The reply must be JSON that passes validation. It can replace only each flag's `plainEnglishWhy`, `whatToDoNow` and `howToPreventNextTime`. Verdict, score, category, flag list and evidence are copied from the offline result. With no key, a timeout (12 s), a 429, an auth error, bad JSON or failed validation, the offline result is returned with a `fallbackReason`.
+
+Known limits: heuristic checks, English-centric phrase lists, no reputation or threat-intelligence lookups, and a heuristic registrable-domain split instead of the full public suffix list. Some lures score only Suspicious, so the advice always says to verify through a trusted channel.
 
 ## Why hybrid instead of a standalone LLM
 

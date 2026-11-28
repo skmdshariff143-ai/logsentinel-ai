@@ -18,6 +18,7 @@ import DetailDrawer, { type PlaybookCache } from "@/components/triage/DetailDraw
 import EvalTab from "@/components/eval/EvalTab";
 import HistoryTab from "@/components/history/HistoryTab";
 import LiveStreamTab from "@/components/live/LiveStreamTab";
+import InspectorTab from "@/components/inspector/InspectorTab";
 
 const TABS = [
   { id: "overview", label: "Threat Overview" },
@@ -25,6 +26,7 @@ const TABS = [
   { id: "eval", label: "Model Evaluation" },
   { id: "history", label: "Scan History & Reports" },
   { id: "live", label: "Live Stream" },
+  { id: "inspector", label: "Threat Inspector" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -132,6 +134,7 @@ export default function Dashboard() {
           {tab === "triage" && (result ? <TriageTab events={result.events} onOpen={setSelected} /> : needScan)}
           {tab === "eval" && <EvalTab />}
           {tab === "live" && <LiveStreamTab onOpen={setSelected} rules={rules} />}
+          {tab === "inspector" && <InspectorTab />}
           {tab === "history" && (
             <HistoryTab
               scans={history}
