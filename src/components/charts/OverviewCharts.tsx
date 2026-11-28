@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { AnalysisSummary, Severity } from "@/lib/detection/types";
-import { SEV, SEVERITIES } from "@/lib/client/theme";
+import { SEV, SEVERITIES, sevOf } from "@/lib/client/theme";
 import { Card } from "@/components/dashboard/ui";
 
 const tip = {
@@ -38,7 +38,7 @@ export default function OverviewCharts({ summary: s }: { summary: AnalysisSummar
             <PieChart>
               <Pie data={sevData} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={2} stroke="#0f172a">
                 {sevData.map((d) => (
-                  <Cell key={d.name} fill={SEV[d.name].hex} />
+                  <Cell key={d.name} fill={sevOf(d.name).hex} />
                 ))}
               </Pie>
               <Tooltip {...tip} />

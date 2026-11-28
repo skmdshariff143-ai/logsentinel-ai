@@ -8,6 +8,8 @@ import type { IngestSource } from "@/lib/ingest/types";
 import { fetchFeed, postIngest } from "@/lib/client/liveApi";
 import { mulberry32, nextBatch, nextDelay } from "@/lib/client/liveTraffic";
 import { pct, SEV } from "@/lib/client/theme";
+import { applyCustomRules } from "@/lib/rules/apply";
+import type { CustomRule } from "@/lib/rules/types";
 import { Card } from "@/components/dashboard/ui";
 import LiveAlertFeed, { type LiveAlert } from "./LiveAlertFeed";
 import TestAttackBox from "./TestAttackBox";
@@ -30,7 +32,7 @@ interface Point {
   threat: boolean;
 }
 
-export default function LiveStreamTab({ onOpen }: { onOpen: (e: DetectionEvent) => void }) {
+export default function LiveStreamTab({ onOpen, rules }: { onOpen: (e: DetectionEvent) => void; rules: CustomRule[] }) {
   const [streaming, setStreaming] = useState(false);
   const [stats, setStats] = useState(ZERO);
   const [points, setPoints] = useState<Point[]>([]);
@@ -41,10 +43,15 @@ export default function LiveStreamTab({ onOpen }: { onOpen: (e: DetectionEvent) 
   const [token, setToken] = useState(() => (typeof window === "undefined" ? "" : (sessionStorage.getItem(TOKEN_KEY) ?? "")));
   const [origin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin));
   const tokenRef = useRef(token);
+  const rulesRef = useRef(rules);
   const cursorRef = useRef<number | null>(null);
   const seenRef = useRef(new Set<number>());
   const seqRef = useRef(0);
   const [rng] = useState(() => mulberry32(Date.now()));
+
+  useEffect(() => {
+    rulesRef.current = rules;
+  }, [rules]);
 
   const onToken = (v: string) => {
     setToken(v);
@@ -52,8 +59,9 @@ export default function LiveStreamTab({ onOpen }: { onOpen: (e: DetectionEvent) 
     sessionStorage.setItem(TOKEN_KEY, v);
   };
 
-  const add = useCallback((events: DetectionEvent[], source: IngestSource, latencyMs?: number) => {
-    if (events.length === 0) return;
+  const add = useCallback((incoming: DetectionEvent[], source: IngestSource, latencyMs?: number) => {
+    if (incoming.length === 0) return;
+    const events = applyCustomRules(incoming, rulesRef.current);
     const at = Date.now();
     setNow(at);
     setStats((s) => ({

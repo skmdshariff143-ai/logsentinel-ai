@@ -21,32 +21,139 @@ interface IpStats {
 }
 
 const FIXED = '<X>';
-// repetition bounds keep failed matches linear on adversarial input (ReDoS)
-const JWT_RE = /\beyJ[\w-]{8,512}\.[\w-]{8,1024}\.[\w-]{8,1024}/g;
-const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const PARAM_RE = /([?&](?:code|state|token|access_token|id_token|refresh_token|nonce|session_state|sid|v)=)([^&#\s]*)/gi;
-const NEXT_STATIC_RE = /\/_next\/static\/[^?#\s]*/g;
-const ASSET_EXT_RE = /\.(?:js|css|woff2?|map|png|svg)(?:[?#]|$)/;
-const ASSET_HASH_RE = /([-.])[A-Za-z0-9_-]{6,64}(?=\.(?:js|css|woff2?|map|png|svg)(?:[?#]|$))/g;
+const BENIGN_PARAMS = new Set(['code', 'state', 'token', 'access_token', 'id_token', 'refresh_token', 'nonce', 'session_state', 'sid', 'v']);
+const ASSET_EXTS = new Set(['js', 'css', 'woff2', 'woff', 'map', 'png', 'svg', 'jpg', 'webp']);
+const MAX_PARAMS = 100;
+const KIND_ORDER = ['JWT', 'UUID', 'OAuth/session param', 'static asset hash'];
+
+// All token detection below is single-pass charCode scanning: no regex backtracking, so cost is O(n) on adversarial input.
+const isDigit = (c: number) => c >= 48 && c <= 57;
+const isHex = (c: number) => isDigit(c) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70);
+const isWord = (c: number) => isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+const isB64u = (c: number) => isWord(c) || c === 45;
+
+function uuidAt(s: string, i: number): boolean {
+  if (i + 36 > s.length) return false;
+  for (let k = 0; k < 36; k++) {
+    const c = s.charCodeAt(i + k);
+    if (k === 8 || k === 13 || k === 18 || k === 23 ? c !== 45 : !isHex(c)) return false;
+  }
+  return true;
+}
+
+/** Replaces word-bounded UUIDs; returns null when there are none. */
+function replaceUuids(s: string): string | null {
+  let out = '';
+  let last = 0;
+  for (let i = 0; i + 36 <= s.length; ) {
+    if ((i === 0 || !isWord(s.charCodeAt(i - 1))) && uuidAt(s, i) && (i + 36 === s.length || !isWord(s.charCodeAt(i + 36)))) {
+      out += s.slice(last, i) + FIXED;
+      i += 36;
+      last = i;
+    } else i++;
+  }
+  return last ? out + s.slice(last) : null;
+}
+
+/** Three base64url segments, the first starting 'eyJ' (a JSON header). */
+function isJwt(s: string): boolean {
+  if (s.length < 30 || s.length > 2600 || !s.startsWith('eyJ')) return false;
+  let seg = 0;
+  let len = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 46) {
+      if (len < (seg ? 8 : 11) || len > (seg ? 1024 : 512) || ++seg > 2) return false;
+      len = 0;
+    } else if (isB64u(c)) len++;
+    else return false;
+  }
+  return seg === 2 && len >= 8 && len <= 1024;
+}
+
+/** `name[-.]<6-64 word chars>.<ext>` -> `name[-.]<X>.<ext>`, scanning backwards from the last dot. */
+function stripAssetHash(seg: string): string | null {
+  const dot = seg.lastIndexOf('.');
+  if (dot <= 0 || !ASSET_EXTS.has(seg.slice(dot + 1))) return null;
+  let i = dot - 1;
+  while (i >= 0 && dot - 1 - i < 65 && isWord(seg.charCodeAt(i))) i--;
+  const run = dot - 1 - i;
+  const sep = i >= 0 ? seg.charCodeAt(i) : 0;
+  return run >= 6 && run <= 64 && (sep === 45 || sep === 46) ? seg.slice(0, i + 1) + FIXED + seg.slice(dot) : null;
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s).toLowerCase();
+  } catch {
+    return s.toLowerCase();
+  }
+}
 
 /** Replaces known benign high-entropy tokens with a fixed placeholder so entropy reflects the remaining structure. Anomaly scoring only: rules still see the original path. */
 export function discountBenignTokens(path: string): { text: string; kinds: string[] } {
-  const kinds: string[] = [];
-  const note = (kind: string) => {
-    if (!kinds.includes(kind)) kinds.push(kind);
-  };
-  let text = path
-    .replace(JWT_RE, () => (note('JWT'), FIXED))
-    .replace(UUID_RE, () => (note('UUID'), FIXED))
-    .replace(PARAM_RE, (m, k: string, v: string) => (v === FIXED || v === '' ? m : (note('OAuth/session param'), k + FIXED)))
-    .replace(NEXT_STATIC_RE, () => (note('static asset hash'), `/_next/static/${FIXED}`));
-  // prefilter: skip the hash scan unless the path ends in an asset extension
-  if (ASSET_EXT_RE.test(text)) text = text.replace(ASSET_HASH_RE, (_m, sep: string) => (note('static asset hash'), sep + FIXED));
-  return { text, kinds };
+  const kinds = new Set<string>();
+  const q = path.indexOf('?');
+  let p = q < 0 ? path : path.slice(0, q);
+  let tail = '';
+  const ns = p.indexOf('/_next/static/');
+  if (ns >= 0) {
+    kinds.add('static asset hash');
+    tail = `/_next/static/${FIXED}`;
+    p = p.slice(0, ns);
+  }
+  const segs = p.split('/');
+  for (let i = 0; i < segs.length; i++) {
+    if (isJwt(segs[i])) {
+      segs[i] = FIXED;
+      kinds.add('JWT');
+      continue;
+    }
+    const u = replaceUuids(segs[i]);
+    if (u !== null) {
+      segs[i] = u;
+      kinds.add('UUID');
+    }
+    if (i === segs.length - 1 && !tail) {
+      const a = stripAssetHash(segs[i]);
+      if (a !== null) {
+        segs[i] = a;
+        kinds.add('static asset hash');
+      }
+    }
+  }
+  let text = segs.join('/') + tail;
+  if (q >= 0) {
+    // shortcut: pairs past the first 100 are left untouched; raise MAX_PARAMS if tokens appear later in huge query strings
+    const pairs = path.slice(q + 1).split('&');
+    for (let i = 0; i < Math.min(pairs.length, MAX_PARAMS); i++) {
+      const eq = pairs[i].indexOf('=');
+      if (eq < 0) continue;
+      let v = pairs[i].slice(eq + 1);
+      if (isJwt(v)) {
+        v = FIXED;
+        kinds.add('JWT');
+      } else {
+        const u = replaceUuids(v);
+        if (u !== null) {
+          v = u;
+          kinds.add('UUID');
+        }
+      }
+      if (v !== '' && v !== FIXED && BENIGN_PARAMS.has(safeDecode(pairs[i].slice(0, eq)))) {
+        v = FIXED;
+        kinds.add('OAuth/session param');
+      }
+      pairs[i] = `${pairs[i].slice(0, eq + 1)}${v}`;
+    }
+    text += `?${pairs.join('&')}`;
+  }
+  return { text, kinds: KIND_ORDER.filter((k) => kinds.has(k)) };
 }
 
-const payloadOf = (l: ParsedLog) => (l.format === 'apache' ? (l.path ?? '') : (l.username ?? ''));
-const isError = (l: ParsedLog) => (l.format === 'apache' ? (l.status ?? 0) >= 400 : l.sshEvent === 'failed_password' || l.sshEvent === 'invalid_user');
+const isWeb = (l: ParsedLog) => l.format === 'apache' || l.format === 'json';
+const payloadOf = (l: ParsedLog) => (isWeb(l) ? (l.path ?? '') : (l.username ?? ''));
+const isError = (l: ParsedLog) => (isWeb(l) ? (l.status ?? 0) >= 400 : l.sshEvent === 'failed_password' || l.sshEvent === 'invalid_user');
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** One AnomalyResult per input log (same order). */
@@ -64,7 +171,7 @@ export function analyzeAnomalies(logs: ParsedLog[]): AnomalyResult[] {
     if (!s) stats.set(l.ip, (s = { total: 0, errors: 0, endpoints: new Set(), perMinute: new Map() }));
     s.total++;
     if (isError(l)) s.errors++;
-    s.endpoints.add(l.format === 'apache' ? payloadOf(l).split('?')[0] : (l.username ?? ''));
+    s.endpoints.add(isWeb(l) ? payloadOf(l).split('?')[0] : (l.username ?? ''));
     const minute = Math.floor((l.timestamp ? Date.parse(l.timestamp) : l.lineNo * 1000) / 60000);
     s.perMinute.set(minute, (s.perMinute.get(minute) ?? 0) + 1);
   }

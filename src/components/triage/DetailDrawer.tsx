@@ -6,7 +6,7 @@ import type { DetectionEvent } from "@/lib/detection/types";
 import type { PlaybookResponse } from "@/lib/playbook/types";
 import { fetchPlaybook, type Provider } from "@/lib/client/api";
 import { getApiKey, subscribeKey } from "@/lib/client/apikey";
-import { SEV } from "@/lib/client/theme";
+import { sevOf } from "@/lib/client/theme";
 import { SevBadge } from "@/components/dashboard/ui";
 
 export type PlaybookCache = Map<string, PlaybookResponse>;
@@ -115,7 +115,7 @@ export default function DetailDrawer({
 
         <div className="mt-4 flex items-center gap-3">
           <SevBadge severity={e.severity} />
-          <span className={`font-mono text-3xl font-bold ${SEV[e.severity].text}`}>{e.riskScore}</span>
+          <span className={`font-mono text-3xl font-bold ${sevOf(e.severity).text}`}>{e.riskScore}</span>
           <span className="text-xs text-slate-500">/ 100 risk score</span>
         </div>
 

@@ -3,7 +3,7 @@ import type { AttackCategory, Severity } from '../../../lib/detection/types';
 import type { PlaybookInput, Provider } from '../../../lib/playbook/types';
 
 
-const CATEGORIES: AttackCategory[] = ['SQL Injection', 'Cross-Site Scripting', 'Path Traversal', 'Command Injection', 'Brute Force', 'Credential Stuffing', 'Vulnerability Scanner', 'Anomalous Behavior', 'Benign'];
+const CATEGORIES: AttackCategory[] = ['SQL Injection', 'Cross-Site Scripting', 'Path Traversal', 'Command Injection', 'Brute Force', 'Credential Stuffing', 'SSRF', 'JWT Abuse', 'Vulnerability Scanner', 'Anomalous Behavior', 'Benign'];
 const SEVERITIES: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Benign'];
 const PROVIDERS: Provider[] = ['auto', 'gemini', 'groq', 'offline'];
 

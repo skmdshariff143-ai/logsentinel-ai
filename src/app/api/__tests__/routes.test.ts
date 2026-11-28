@@ -65,3 +65,16 @@ describe('POST /api/playbook', () => {
     expect((await playbook(req(b))).status).toBe(400);
   });
 });
+
+describe('POST /api/analyze JSON lines', () => {
+  it('analyzes JSON lines', async () => {
+    const text = [
+      JSON.stringify({ time: 1700000000000, ip: '203.0.113.9', method: 'GET', path: "/p?id=1' UNION SELECT password FROM users--", status: 200 }),
+      JSON.stringify({ level: 30, time: 1700000001000, req: { method: 'GET', url: '/ok' }, res: { statusCode: 200 } }),
+    ].join('\n');
+    const j = await (await analyze(req({ text }))).json();
+    expect(j.summary.format).toBe('json');
+    expect(j.events[0].category).toBe('SQL Injection');
+    expect(j.events[1].isThreat).toBe(false);
+  });
+});

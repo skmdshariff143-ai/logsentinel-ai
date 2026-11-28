@@ -1,10 +1,13 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { KeyRound, Radar } from "lucide-react";
+import { createPortal } from "react-dom";
+import { KeyRound, Radar, SlidersHorizontal } from "lucide-react";
 import type { Provider } from "@/lib/client/api";
 import { getApiKey, subscribeKey } from "@/lib/client/apikey";
+import type { CustomRule } from "@/lib/rules/types";
 import ApiKeyModal from "./ApiKeyModal";
+import RulesModal from "@/components/rules/RulesModal";
 
 type Health = "checking" | "online" | "offline";
 
@@ -12,12 +15,17 @@ export default function Header({
   health,
   provider,
   onProvider,
+  rules,
+  onRules,
 }: {
   health: Health;
   provider: Provider;
   onProvider: (p: Provider) => void;
+  rules: CustomRule[];
+  onRules: (r: CustomRule[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const hasKey = useSyncExternalStore(
     subscribeKey,
     () => getApiKey() !== "",
@@ -38,7 +46,7 @@ export default function Header({
           </div>
           <div className="min-w-0">
             <h1 className="text-lg font-bold leading-tight tracking-tight">LogSentinel AI</h1>
-            <p className="truncate text-xs text-slate-400">Autonomous SOC Log Analyzer &amp; Incident Responder</p>
+            <p className="truncate text-xs text-slate-400">Open-source SOC log analyzer &amp; incident responder</p>
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -60,6 +68,13 @@ export default function Header({
             </select>
           </label>
           <button
+            onClick={() => setRulesOpen(true)}
+            className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:bg-slate-800"
+          >
+            <SlidersHorizontal size={14} /> Custom Rules
+            {rules.length > 0 && <span className="rounded bg-slate-700 px-1.5 text-xs">{rules.filter((r) => r.enabled).length}</span>}
+          </button>
+          <button
             onClick={() => setOpen(true)}
             className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:bg-slate-800"
           >
@@ -68,7 +83,9 @@ export default function Header({
           </button>
         </div>
       </div>
-      {open && <ApiKeyModal onClose={() => setOpen(false)} />}
+      {/* portal: the header's backdrop-blur would otherwise trap the fixed overlay inside it */}
+      {open && createPortal(<ApiKeyModal onClose={() => setOpen(false)} />, document.body)}
+      {rulesOpen && createPortal(<RulesModal rules={rules} onChange={onRules} onClose={() => setRulesOpen(false)} />, document.body)}
     </header>
   );
 }

@@ -1,269 +1,316 @@
-# LogSentinel AI: Autonomous SOC Log Analyzer & Incident Responder
+# LogSentinel AI
 
-A web dashboard that reads Apache and SSH logs, flags attacks with a hybrid rule and anomaly engine, explains every verdict, and drafts a MITRE ATT&CK incident playbook for each flagged event. It also scores live log lines posted to a webhook endpoint in real time.
+An open-source SOC log analyzer and incident responder. It finds attacks in Apache, Nginx, SSH and JSON application logs with deterministic rules, scores them in milliseconds, and drafts a MITRE ATT&CK response playbook for each flagged event.
 
-Capstone project for the AICTE–EduSkills "AI in Cyber Security" Virtual Internship (June–August 2026), reviewed at Vasireddy Venkatadri Institute of Technology (VVIT).
+- Live app: https://logsentinel-ai.vercel.app/
+- Repository: https://github.com/skmdshariff143-ai/logsentinel-ai
 
-Author: Shaik Mahammad Shariff
-Repository: https://github.com/skmdshariff143-ai/logsentinel-ai
+Built for developers, DevOps engineers and security analysts who need to triage raw logs without standing up a SIEM.
 
-Live demo: https://logsentinel-ai.vercel.app/
-Screenshots: TODO (add images of the five dashboard tabs).
+Maintained by Shaik Mahammad Shariff
 
-## Problem statement
+## Why
 
-A SOC analyst facing raw web and SSH logs has two bad options. Pure signature tools miss behavior that spans many lines, such as slow password guessing. Pure LLM tools are slow, cost money per line, give different answers on different runs, and can be steered by text an attacker puts into a log line.
+Alert fatigue is the usual failure of log tooling: too many weak signals, no reason attached to any of them. LogSentinel AI takes a different split.
 
-LogSentinel AI splits the job. Deterministic code decides what is an attack. An LLM, if you configure one, only writes the response playbook for events that are already flagged. With no API key at all, a built-in offline MITRE playbook takes over, so the tool still works.
+- Deterministic detection decides what is an attack. Rules and a statistical anomaly layer score every line in milliseconds (about 12 ms per 1,000 lines on the benchmark machine), give the same verdict on every run, and list the rule IDs and features behind each alert.
+- An LLM is used only to write the response playbook for an event that is already flagged. Log text never changes a verdict.
+- It works offline. With no API key, a built-in MITRE ATT&CK playbook is used, and the whole app runs with zero environment variables.
 
 ## Features
 
-- Hybrid detection: a rule engine (signatures plus per-IP behavior) and a statistical anomaly engine score every line, then a fusion step combines them into a 0 to 100 risk score and a severity.
-- Explainable scoring: every alert shows the rule IDs that matched, their confidence, the anomaly triggers, and the raw feature values (entropy, burst rate, error ratio, unique endpoint ratio, length z-score).
-- MITRE ATT&CK playbooks: for a flagged event the server asks Gemini or Groq (free tiers) for a JSON playbook. If no key is set, the provider fails, or the output fails validation, it falls back to an offline playbook mapped to ATT&CK techniques.
-- Real-time ingestion: `POST /api/ingest` accepts one or many log lines from any shell, agent or webhook and runs the same hybrid pipeline. The Live Stream tab shows a simulated feed and any webhook events as they arrive (see [Live ingestion](#live-ingestion)).
-- Benign high-entropy suppression: JWTs, UUIDs, OAuth parameters and hashed static assets no longer inflate the anomaly score, while the rules still read the original path (see [Benign high-entropy suppression](#benign-high-entropy-suppression)).
-- Five dashboard tabs: Threat Overview, Incident Triage & AI Playbooks, Model Evaluation, Scan History & Reports, Live Stream.
-- Reports: PDF incident report (jsPDF) and CSV export of flagged events.
-- History: scans are saved to Supabase if configured, otherwise to browser localStorage (last 20 scans, top 300 flagged events each).
-- Three demo presets (Clean Apache, Web Attack Simulation, SSH Brute-Force) and drag-and-drop upload of `.log` or `.txt` files.
-- Works with zero environment variables.
+- Hybrid detection: a rule engine (signatures plus per-IP behavior) and an anomaly engine are fused into a 0 to 100 risk score and a severity.
+- Explainable alerts: matched rule IDs, confidence, anomaly triggers and raw feature values (entropy, burst rate, error ratio, unique endpoint ratio, length z-score).
+- Four log formats: Apache/Nginx combined, Linux sshd auth logs, and JSON lines from Vercel, Docker, Pino/Winston and AWS CloudWatch.
+- Detections for SQL injection, XSS, path traversal, command injection, SSRF, JWT abuse, brute force, credential stuffing and vulnerability scanning.
+- MITRE ATT&CK playbooks from Gemini or Groq, with an offline fallback.
+- Defense exports: nginx deny list, ufw/iptables script and a Sigma rule generated from your scan.
+- Custom detection rules that run only in your browser.
+- Webhook ingestion at `POST /api/ingest` with a live feed tab.
+- PDF incident report, CSV export and scan history.
+- Five dashboard tabs: Threat Overview, Incident Triage and AI Playbooks, Model Evaluation, Scan History and Reports, Live Stream.
 
-## Architecture
+## Supported log formats
 
-```mermaid
-flowchart LR
-  U["Upload or preset"] --> A["POST /api/analyze"]
-  W["Webhook or live feed"] --> I["POST /api/ingest"]
-  A --> P["Parser"]
-  I --> P
-  P --> R["Rule engine"]
-  P --> N["Anomaly engine"]
-  R --> F["Fusion"]
-  N --> F
-  F --> D["Dashboard"]
-  D -->|flagged event| L["POST /api/playbook"]
-  L --> M["Gemini / Groq / offline MITRE"]
-  M --> C["Command filter"]
-  C --> T["Triage panel"]
-  D --> H["History: Supabase or localStorage"]
-  H --> X["PDF / CSV reports"]
-  I --> S["Ingest store: Supabase or memory"]
-  S -->|"GET /api/ingest"| D
+| Format | Example sources | Fields read |
+|---|---|---|
+| Apache/Nginx combined | Apache httpd, Nginx default `combined` format | client IP, timestamp, method, path, protocol, status, bytes, referrer, user agent |
+| Linux sshd auth | `/var/log/auth.log`, `/var/log/secure` | event (failed password, invalid user, accepted, disconnect), username, IP, port |
+| JSON lines | Vercel, Docker, Pino/Winston, AWS CloudWatch | see aliases below |
+
+SSH lines carry no year, so the current year is assumed. Lines that match no format are marked `unknown` and are not flagged by the rules.
+
+JSON field aliases read by the parser (matched case-sensitively on the event, and on nested `req`, `request`, `http`, `httpRequest` and `context` objects and their headers):
+
+| Value | Accepted keys |
+|---|---|
+| Timestamp | `timestamp`, `time`, `@timestamp`, `ts`, `date` (ISO strings, epoch seconds or milliseconds) |
+| Client IP | `ip`, `clientIp`, `client_ip`, `remoteAddr`, `remote_addr`, `remoteAddress`, `remoteIp`, `sourceIp`, `sourceIPAddress`, `x-forwarded-for` (first address; `::ffff:` prefix and port stripped) |
+| Method | `method`, `requestMethod` |
+| Path | `path`, `url`, `uri`, `originalUrl`, `requestUri`, `requestUrl` (full URLs are reduced to path and query) |
+| Status | `status`, `statusCode`, `status_code`, also inside `res` or `response` |
+| Bytes | `bytes`, `size`, `contentLength`, `content_length`, also inside `res` or `response` |
+| User agent | `userAgent`, `user_agent`, `ua`, `user-agent` |
+| User | `user`, `username`, `userId`, `email` (an object yields its email, username, name or id) |
+| Message | `message`, `msg`, `error`, `err.message` |
+| Level | `level` (Pino numeric levels 10 to 60 are mapped to names) |
+| Wrapped lines | Docker `log` and CloudWatch `@message` are unwrapped and parsed as a line of their own (JSON or plain text), up to two levels deep |
+
+## Detections
+
+| Category | Example rule IDs | What they match | MITRE ATT&CK |
+|---|---|---|---|
+| SQL Injection | SQLI-001 to 008 | UNION SELECT, tautologies, time-based blind, schema enumeration, stacked queries | T1190 |
+| Cross-Site Scripting | XSS-001 to 006 | script tags, `javascript:` URIs, event handlers, cookie access | T1190 |
+| Path Traversal | PT-001 to 005 | `../`, sensitive unix and Windows files, null byte, `php://` and `file://` wrappers | T1190 |
+| Command Injection | CMD-001 to 005 | shell metacharacters plus a command, backticks, `$(...)`, reverse shells, Shellshock, JNDI | T1190 (follow-on T1059) |
+| SSRF | SSRF-001 to 004 | URL parameters pointing at cloud metadata hosts, loopback or private addresses, `gopher://` and `dict://`, decimal/hex/octal-encoded internal IPs | T1190 |
+| JWT Abuse | JWT-001 to 003 | `alg: none` tokens, `kid` header with path traversal or SQL payload, repeated validation failures from one IP | T1550.001 |
+| Brute Force | SSH-001, SSH-003, AUTH-001 | repeated failed SSH or JSON-API logins from one IP, success after failures | T1110.001 |
+| Credential Stuffing | SSH-002, AUTH-002 | four or more distinct usernames failing from one IP | T1110.004 |
+| Vulnerability Scanner | SCAN-001, SCAN-002 | scanner user agents (sqlmap, nikto, nuclei and others), bursts of failed requests to sensitive paths | T1595.002 |
+| Anomalous Behavior | (anomaly engine) | entropy, burst, error ratio and enumeration signals with no rule match, capped at Medium | T1595 |
+
+Rule confidence is the highest matching confidence plus 2 for each extra distinct rule, capped at 99. Severity bands on the fused risk are Critical at 85 and above, High at 65, Medium at 40, Low at 20.
+
+## Quickstart
+
+Requires Node.js 20.9 or newer and npm.
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm test             # vitest
+npm run evaluate     # re-runs the benchmark and rewrites src/data/eval-metrics.json
+npx tsx scripts/generate-samples.ts   # regenerates the demo logs in public/samples
 ```
 
-The full design, with rule IDs, thresholds, formulas and a sequence diagram of the fallback path, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Viva preparation notes are in [docs/VIVA_QA.md](docs/VIVA_QA.md).
+No configuration is needed. Copy `.env.example` to `.env.local` only if you want LLM playbooks, Supabase or an ingest token.
 
-## Live ingestion
+## Demo presets
 
-`POST /api/ingest` runs the same parser, rule engine, anomaly engine and fusion as `/api/analyze`, and returns the scored events with the server-side processing time (`latencyMs`).
+The input bar has four one-click presets, backed by files in `public/samples/`:
+
+| Preset | File |
+|---|---|
+| Clean Apache | `clean-apache.log` |
+| Web Attack Simulation | `web-attack-apache.log` |
+| SSH Brute-Force | `ssh-bruteforce.log` |
+| Cloud API (JSON) | `cloud-api-json.log` |
+
+You can also drag and drop your own `.log` or `.txt` file (up to 2 MB).
+
+## Webhook ingestion: `/api/ingest`
+
+Send log lines from any shell, agent or webhook. The endpoint runs the same parser, rule engine, anomaly engine and fusion as the upload path and returns the scored events with the server-side processing time (`latencyMs`).
 
 ```bash
 # one SQL injection line
 curl -X POST https://logsentinel-ai.vercel.app/api/ingest \
   -H "Content-Type: application/json" \
   -d '{"logLine": "203.0.113.66 - - [28/Nov/2026:19:35:27 +0530] \"GET /products?id=1%27%20UNION%20SELECT%20username,password%20FROM%20users-- HTTP/1.1\" 200 512 \"-\" \"sqlmap/1.8\""}'
+
+# poll the feed: "latest" returns only the current cursor, then pass that number as since
+curl "https://logsentinel-ai.vercel.app/api/ingest?since=latest"
 ```
 
 ```powershell
-# a batch of SSH lines (add more failed-password lines from one IP to trigger Brute Force)
-Invoke-RestMethod -Method Post -Uri 'https://logsentinel-ai.vercel.app/api/ingest' -ContentType 'application/json' -Body '{"logLine": ["Nov 28 19:35:27 web01 sshd[4242]: Failed password for root from 198.51.100.23 port 52000 ssh2"]}'
+# a JSON-lines event (Pino style)
+Invoke-RestMethod -Method Post -Uri 'https://logsentinel-ai.vercel.app/api/ingest' -ContentType 'application/json' -Body '{"logLine": ["{\"time\":\"2026-11-28T14:05:00Z\",\"req\":{\"method\":\"GET\",\"url\":\"/fetch?url=http://169.254.169.254/latest/meta-data/\",\"remoteAddress\":\"198.51.100.23\"},\"res\":{\"statusCode\":200}}"]}'
+
+# read the feed
+Invoke-RestMethod -Uri 'https://logsentinel-ai.vercel.app/api/ingest?since=latest'
 ```
 
 Request rules:
 
-- Body is `{"logLine": "one log line"}` or `{"logLine": ["line one", "line two"]}`; `logLines` is accepted as an alias. At most 500 lines per request and 8,000 characters per line (HTTP 413 above that). Invalid JSON or a wrong type returns 400.
-- Lines in one request are analysed together, so per-IP context is kept inside the batch. Six failed SSH logins from one IP sent in a single array are flagged as Brute Force. Sent as six separate requests, they are six unrelated single lines.
-- `GET /api/ingest?since=<seq>` returns events stored after that sequence number, with `limit` (1 to 500, default 100). `since=latest` returns only the current cursor, so a new client starts from now.
-- If `INGEST_TOKEN` is set, both POST and GET need the header `x-ingest-token: <token>` (compared in constant time) and return 401 otherwise. CORS is open (`access-control-allow-origin: *`) so webhooks can call it from anywhere.
+- Body is `{"logLine": "one line"}` or `{"logLine": ["line one", "line two"]}`. `logLines` is accepted as an alias. JSON lines are accepted.
+- At most 500 lines per request and 8,000 characters per line. Anything larger returns HTTP 413. Invalid JSON or a wrong type returns 400.
+- Lines in one request are analysed together, so per-IP context holds inside the batch. Six failed SSH logins from one IP sent in one array are flagged as Brute Force. Sent as six separate requests, they are six unrelated lines.
+- `GET /api/ingest?since=<seq>` returns events stored after that sequence number, with `limit` from 1 to 500 (default 100). `since=latest` returns only the current cursor.
+- If `INGEST_TOKEN` is set, both POST and GET need the header `x-ingest-token: <token>` and return 401 otherwise. The token is compared in constant time. CORS is open so webhooks can call from anywhere.
 
-Measured locally (POST `latencyMs`, server side, one run each): a single SQL injection line scored Critical in 0.39 ms, and a 6-line SSH batch scored Critical Brute Force in 0.98 ms. Both curl requests appeared in the dashboard's live feed within one 2 second poll.
+### Storage
 
-Storage and its limits:
+- Without Supabase, events go to an in-memory buffer of the last 500 events. This is reliable on a local `npm run dev` server. On a serverless host such as Vercel each instance has its own memory, so a POST and the next feed poll can land on different instances. Treat the live feed as best-effort in that mode. The scored result is always returned in the POST response.
+- With Supabase, events are stored in the `ingest_events` table and the feed works across instances. Create a free project, run the SQL below in its SQL editor, then set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. If a Supabase call fails, the route falls back to memory.
 
-- With `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set, events go to the Supabase table `ingest_events`. Without them, events go to an in-memory ring buffer of the last 500 events. If a Supabase call fails, the route falls back to memory.
-- Memory mode is reliable on a local `npm run dev` server. On Vercel, each serverless instance has its own memory, so a POST and the dashboard's next poll can land on different instances. Cross-terminal webhook delivery on the live site is therefore reliable only when Supabase is configured. Without Supabase it is best-effort.
-- The scored result is returned in the POST response either way. Only the live feed replay depends on storage.
+```sql
+create table if not exists public.ingest_events (
+  seq bigint generated always as identity primary key,
+  received_at timestamptz not null default now(),
+  source text not null,
+  event jsonb not null
+);
 
-The Live Stream tab has a Start/Pause Live Feed button that posts mixed Apache and SSH traffic at about 1 to 2 events per second, four live KPIs, a 60 second timeline, a live alert feed (events that came in through the webhook carry a Webhook badge), copyable curl and PowerShell snippets, and a "Fire test attack now" button. An optional ingest token can be typed into the tab; it is kept in that tab's sessionStorage.
+alter table public.ingest_events enable row level security;
 
-## Benign high-entropy suppression
+create policy "ingest_events_select" on public.ingest_events for select using (true);
+create policy "ingest_events_insert" on public.ingest_events for insert with check (true);
+```
 
-Before the anomaly engine computes entropy and the length z-score, it replaces known benign tokens in the payload with a fixed placeholder: JWTs, UUIDs, the values of OAuth and session parameters (`code`, `state`, `token`, `access_token`, `id_token`, `refresh_token`, `nonce`, `session_state`, `sid`, `v`), `/_next/static/` paths and hashed static asset file names. The rule engine still reads the original path, so an attack hidden inside such a parameter (for example a SQL injection in `state=`) is still matched by Layer 1.
+`src/lib/storage/schema.sql` also creates the `scans` table used for scan history. The policies in that file are demo grade: anyone holding the anon key can read and insert rows (and delete scans). Add per-user authentication and tighten them before storing real logs.
 
-Fusion adds a second guard. If the anomaly score comes only from entropy and length, it is capped at `UNCORROBORATED_CAP = 19`, which is Benign. Only burst rate, error ratio or enumeration evidence keeps the normal cap of 64. When a discount applied, the alert shows the trigger "Benign high-entropy token discounted (...)" listing the token kinds.
+## Defense exports
 
-Trade-off: this also removes the anomaly-only safety net for high-entropy payloads that have no rule signature, for example encoded shellcode placed inside one of these parameters. Such a request now stays Benign unless a rule matches or the source IP also shows burst or error behavior.
+After a scan, the triage tab can generate three artifacts from the findings:
 
-Engineering note: the first version of the new token regex was found quadratic in code review (long runs of `-`). It now uses bounded quantifiers (`{6,64}`, bounded JWT segments) and an extension prefilter that skips the hash scan unless the path ends in an asset extension. Adversarial 40-line inputs run in about 140 ms or less.
+| Export | File | Contents |
+|---|---|---|
+| Nginx deny list | `logsentinel-deny.conf` | one `deny <ip>;` line per source IP, with include instructions |
+| Firewall script | bash | uses `ufw deny from` when ufw is installed, otherwise `iptables` or `ip6tables`; supports `--dry-run`, which prints the commands without running them; otherwise needs root |
+| Sigma rule | `logsentinel-sigma.yml` | one rule for the most frequent detected category, with ATT&CK tags, references and indicator strings taken from the matched events |
+
+Only source IPs from High and Critical events that pass strict IPv4/IPv6 validation are included. Private, loopback and link-local addresses are skipped. Nothing is executed by the app: read the output and try `--dry-run` first.
+
+## Custom rules
+
+Add your own regex rules from the Rules dialog. A rule has a target (path, user agent, message or raw line), a category, a severity and an optional case-insensitive flag. Matching events are re-scored with the same fusion step as built-in rules, and the summary and timeline update.
+
+- Rules run in the browser only. They are saved in `localStorage` and are never sent to the server.
+- Patterns are validated before use: at most 200 characters, no backreferences, no lookahead or lookbehind, no nested or adjacent unbounded quantifiers, a cap on quantifier counts, and a runtime timing probe on adversarial input (rejected if it takes over 5 ms).
+- The dialog has a test box so you can try a pattern against sample text before saving.
+
+## AI playbooks
+
+For a flagged event the server asks an LLM for a JSON playbook (ATT&CK tactic and technique, a plain-English explanation, containment commands and long-term hardening steps). The model never decides the verdict: category and severity are overwritten with the engine's values.
+
+- Providers: Gemini (`GEMINI_API_KEY`, default model `gemini-2.5-flash`) or Groq (`GROQ_API_KEY`, default `llama-3.3-70b-versatile`). Override models with `GEMINI_MODEL` and `GROQ_MODEL`.
+- Without a key, on a timeout (12 s), a rate limit, an auth error or invalid output, the app uses the offline playbook. It maps every category to ATT&CK, for example T1190 for web attacks and SSRF, T1110.001 for brute force, T1110.004 for credential stuffing, T1550.001 for JWT abuse and T1595.002 for scanners.
+- You can paste a key into the dashboard instead of setting an environment variable. It stays in that tab's sessionStorage and is sent only with playbook requests.
 
 ## Benchmark
 
-Measured by `npm run evaluate`, which writes `src/data/eval-metrics.json`. Dataset: 3,450 synthetic log lines (1,112 attack, 2,338 benign) in Apache and SSH formats, including about 212 benign high-entropy hard negatives and 32 attacks hidden in token parameters. A line counts as detected when it is flagged as a threat, whether or not the category label matches.
+Produced by `npm run evaluate`, which writes `src/data/eval-metrics.json` (generated 2026-11-28).
+
+Dataset: 4,161 synthetic log lines (1,419 attack, 2,742 benign). That is 3,450 Apache and SSH lines plus 711 JSON lines (Vercel, Pino and CloudWatch styles). A line counts as detected when it is flagged as a threat, whether or not the category label matches.
 
 | Metric | Hybrid |
 |---|---|
 | Precision | 1.0 |
-| Recall | 0.9056 |
-| F1 | 0.9504 |
+| Recall | 0.9197 |
+| F1 | 0.9581 |
 | False positive rate | 0 |
-| Accuracy | 0.9696 |
-| Confusion matrix | TP 1007, FP 0, TN 2338, FN 105 |
+| Accuracy | 0.9726 |
+| Confusion matrix | TP 1305, FP 0, TN 2742, FN 114 |
+| Latency per 1,000 lines | 11.94 ms |
+| Full 4,161-line run | mean 49.70 ms, p95 57.34 ms |
 
-Latency (full parse and detect pipeline, mean and p95 of 20 runs after 3 warm-ups, on the author's machine): about 13.88 ms per 1,000 lines (up from the previous run because of the extra token normalisation). The full 3,450-line run averages 47.87 ms, with p95 at 55.96 ms.
+Latency is the full parse and detect pipeline, mean and p95 of 20 runs after 3 warm-ups, on the author's machine.
 
-Recall per attack category:
+Recall per category:
 
 | Category | Detected / lines | Recall |
 |---|---|---|
 | Path Traversal | 75 / 75 | 1.0 |
-| Cross-Site Scripting | 99 / 99 | 1.0 |
-| Credential Stuffing | 158 / 158 | 1.0 |
-| Brute Force | 362 / 380 | 0.9526 |
+| Cross-Site Scripting | 129 / 129 | 1.0 |
+| Credential Stuffing | 229 / 229 | 1.0 |
+| Brute Force | 398 / 416 | 0.9567 |
+| SSRF | 47 / 50 | 0.94 |
+| JWT Abuse | 74 / 80 | 0.925 |
 | Command Injection | 71 / 82 | 0.8659 |
 | Vulnerability Scanner | 153 / 192 | 0.7969 |
-| SQL Injection | 89 / 126 | 0.7063 |
+| SQL Injection | 129 / 166 | 0.7771 |
 
-Ablation (which layer does the work):
+Ablation:
 
 | Mode | Precision | Recall | F1 | FPR |
 |---|---|---|---|---|
-| Hybrid | 1.0 | 0.9056 | 0.9504 | 0 |
-| Rules only | 1.0 | 0.9056 | 0.9504 | 0 |
-| Anomaly only | 1.0 | 0.0063 | 0.0125 | 0 |
+| Hybrid | 1.0 | 0.9197 | 0.9581 | 0 |
+| Rules only | 1.0 | 0.9197 | 0.9581 | 0 |
+| Anomaly only | 1.0 | 0.0063 | 0.0126 | 0 |
 
-### How to read these numbers
+Caveats:
 
-These figures come from a synthetic dataset, and the same author wrote the dataset generator (`scripts/eval-data.ts`) and the rules, so they share assumptions. Treat the results as a regression check, not as a claim about real traffic.
+- The dataset is synthetic. It is generated by `scripts/eval-data.ts` and was written by the same author alongside the rules, so both share assumptions. Treat the numbers as a regression check, not a claim about real traffic. Expect real-world precision and recall to be lower.
+- The JSON block was added after the SSRF, JWT and JSON rules were written, so its scores are optimistic. It deliberately includes attacks the rules cannot see (DNS names that resolve to internal hosts, forged JWTs with a normal header), which show up as missed recall.
+- One general precision guard was added after the first run: the SSH overall-failure rule ignores IPs with many successful logins, because benign users behind a shared NAT address had triggered false positives. Reported precision is the post-fix value.
+- Hybrid equals rules-only here. The anomaly layer alone catches almost nothing, so it adds explainability and a capped Medium-severity safety net with no measured lift on this data.
+- The benign high-entropy hard negatives (OAuth callbacks, JWT query tokens, UUID paths, hashed assets) and the 32 attacks hidden in token parameters are all scored correctly, but the same held before the token-discount change, so they guard against regressions rather than show lift.
 
-- The dataset includes variants that signature rules are expected to miss (slow-and-low scans and password guessing, blind boolean SQL injection, obfuscated payloads). The 105 missed lines have not been broken down by cause yet (TODO); SQL injection has the lowest recall.
-- One precision guard was added after the first run: the SSH overall-failure rule now ignores IPs with many successful logins, because benign users sharing a NAT address had triggered false positives. The reported precision is the post-fix value.
-- Hybrid equals rules-only on this data. The anomaly layer alone catches almost nothing (recall 0.0063), so it adds explainability and a capped Medium-severity safety net, with no measured lift here.
-- The new hard negatives (OAuth callbacks, JWT and UUID paths, hashed assets) and the 32 hidden attacks (all 32 detected) show no metric change on this benchmark. The previous engine scored the new benign lines the same way, because single requests never crossed the threat threshold on entropy alone. The suppression hardens explainability and guards against regressions; it did not produce measured lift.
-- Expect real-world precision and recall to be lower.
+## Security notes
+
+- Linear-time normalisation: benign-token stripping (JWTs, UUIDs, OAuth/session parameter values, hashed static assets) is single-pass character scanning with no regex backtracking. On 10,000-character adversarial payloads the stripping step took under 1 ms each in the repository's ReDoS tests (worst case 0.53 ms), and 40 adversarial lines of about 7,700 characters analyse in roughly 11 to 21 ms. The rule engine still reads the original path, so an attack hidden in a token parameter is matched.
+- SSRF host classification is plain string and number code, not regex over untrusted text, and URL scans are capped per line.
+- Input limits: `/api/analyze` rejects bodies over 2,000,000 characters or 20,000 lines (413); `/api/ingest` allows 500 lines and 8,000 characters per line; lines are cut at 8,000 characters before parsing; the UI accepts only `.log` or `.txt` files up to 2 MB.
+- IP validation: a source IP must be a valid IPv4 or IPv6 literal before it reaches a command, an export or a prompt. Otherwise the placeholder `<ATTACKER_IP>` is used.
+- Prompt-injection handling: log fields go into the prompt inside a labeled untrusted `<<<LOG_DATA ... LOG_DATA>>>` block, with control characters and the delimiters stripped and field lengths capped. The model's JSON is schema-checked and length-capped.
+- Command allowlist: model-written containment commands are kept only if the binary is `ufw`, `iptables`, `ip6tables`, `fail2ban-client`, `nginx`, or the exact `systemctl reload nginx`. Shell metacharacters, destructive verbs and any IP other than the validated one are rejected; if nothing survives, the offline commands are used.
+- CSV formula guard: cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading single quote.
+- Sigma output escapes values as single-quoted YAML scalars with control characters removed.
+- A key pasted in the UI lives only in sessionStorage and is sent in the `x-llm-api-key` header to `/api/playbook`, which does not log or return it.
+
+## Deploy to Vercel
+
+1. Push the repository to GitHub.
+2. In Vercel, choose Add New Project and import it. The framework is detected as Next.js.
+3. Add any environment variables you want (all optional), then deploy.
+
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini playbooks |
+| `GROQ_API_KEY` | Groq playbooks |
+| `GEMINI_MODEL` | Gemini model override (default `gemini-2.5-flash`) |
+| `GROQ_MODEL` | Groq model override (default `llama-3.3-70b-versatile`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL for scan history and the shared ingest feed |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (public value) |
+| `INGEST_TOKEN` | Requires `x-ingest-token` on `/api/ingest` POST and GET |
+
+With none set, the deployment still works and serves offline playbooks. On a public deployment with a server-side LLM key, `/api/analyze` and `/api/playbook` have no authentication or rate limiting, so visitors can spend your quota.
 
 ## Tech stack
 
-- Next.js 16 (App Router, API routes on the Node runtime), React 19, TypeScript
-- Tailwind CSS 4, Recharts, lucide-react
-- `@google/genai` (Gemini) and `groq-sdk` (Groq) for optional playbook generation
-- `@supabase/supabase-js` for optional history storage
-- jsPDF and jspdf-autotable for PDF reports
-- Vitest for tests, tsx for scripts
+Next.js 16 (App Router, Node runtime API routes), React 19, TypeScript, Tailwind CSS 4, Recharts, lucide-react, `@google/genai`, `groq-sdk`, `@supabase/supabase-js`, jsPDF with jspdf-autotable, Vitest, tsx.
 
 ## Project structure
 
 ```
 logsentinel-ai/
-├── docs/
-│   ├── ARCHITECTURE.md        design, diagrams, formulas
-│   └── VIVA_QA.md             viva questions and answers
-├── public/samples/            demo logs (clean Apache, web attacks, SSH brute force)
+├── docs/ARCHITECTURE.md       design, flow diagrams, formulas
+├── public/samples/            demo logs (clean Apache, web attacks, SSH brute force, cloud API JSON)
 ├── scripts/
 │   ├── eval-data.ts           labeled synthetic benchmark generator
 │   ├── evaluate.ts            runs the benchmark, writes src/data/eval-metrics.json
 │   ├── generate-samples.ts    writes the demo logs into public/samples
 │   └── loggen.ts              shared log-line helpers and seeded RNG
 ├── src/
-│   ├── app/
-│   │   ├── api/analyze/       POST: run detection on uploaded text
-│   │   ├── api/playbook/      POST: build a playbook for one flagged event
-│   │   ├── api/health/        GET: status and which provider keys are set
-│   │   ├── api/ingest/        POST: score pasted or webhook log lines; GET: live feed
-│   │   ├── layout.tsx, page.tsx, globals.css
-│   ├── components/
-│   │   ├── dashboard/         Dashboard, Header, InputBar, KpiRow, ApiKeyModal
-│   │   ├── charts/            Threat Overview charts
-│   │   ├── triage/            TriageTab, DetailDrawer
-│   │   ├── eval/              EvalTab (reads eval-metrics.json)
-│   │   ├── live/              LiveStreamTab, LiveAlertFeed, TestAttackBox
-│   │   └── history/           HistoryTab
+│   ├── app/api/               analyze, playbook, health, ingest routes
+│   ├── components/            dashboard, charts, triage, rules, eval, live, history
 │   ├── data/eval-metrics.json benchmark output
 │   └── lib/
 │       ├── detection/         parser, ruleEngine, anomalyEngine, fusion, types
-│       ├── playbook/          offline MITRE playbooks, LLM client and command filter
-│       ├── ingest/            ingest store (Supabase or in-memory ring buffer) and types
-│       ├── storage/           history.ts, schema.sql
-│       ├── report/            pdf.ts, csv.ts
-│       └── client/            browser helpers (api, apikey, theme, liveApi, liveTraffic, curlSnippets)
+│       ├── playbook/          offline MITRE playbooks, LLM client, command filter
+│       ├── ingest/            ingest store (Supabase or memory)
+│       ├── rules/             custom rules: types, validation, storage, scoring
+│       ├── report/            pdf, csv, defense exports
+│       ├── storage/           scan history, schema.sql
+│       └── client/            browser helpers
 ├── .env.example
 └── package.json
 ```
 
-Tests live next to the code: in `__tests__` folders under `src/lib/detection`, `src/lib/playbook` and `src/app/api`, and as `*.test.ts` files beside the helpers in `src/lib/client` and `src/lib/report`.
-
-## Local setup
-
-Requires Node.js 20.9 or newer (the minimum for Next.js 16) and npm.
+## Tests
 
 ```bash
-npm install
-npm run dev          # http://localhost:3000
-npm test             # vitest
-npm run evaluate     # re-runs the benchmark, rewrites src/data/eval-metrics.json
-npx tsx scripts/generate-samples.ts   # regenerate the demo logs in public/samples
+npm test
 ```
 
-Test result at the time of writing: 14 test files, 252 tests passed (`npm test`, under 1 s).
+Last run (`npx vitest run`): 19 test files, 372 tests passed in about 1 second. Tests sit next to the code in `__tests__` folders and as `*.test.ts` files. They cover the parsers, rules, fusion, ReDoS bounds, playbook fallback, API routes, defense exports and custom-rule validation.
 
-Optional: copy `.env.example` to `.env.local` and fill in the values you want. Nothing is required to run.
-
-## Free API keys
-
-The app runs without any key. Keys only upgrade the playbook text from the built-in offline version to an LLM-written one.
-
-1. Gemini: create a key in Google AI Studio (https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`.
-2. Groq: create a key at https://console.groq.com and set `GROQ_API_KEY`.
-3. Optional model overrides: `GEMINI_MODEL` (default `gemini-2.5-flash`) and `GROQ_MODEL` (default `llama-3.3-70b-versatile`).
-4. Alternatively, paste a key into the dashboard's API key dialog. It stays in that tab's sessionStorage and is sent only with playbook requests. Keys starting with `gsk_` are treated as Groq keys; any other pasted key is treated as Gemini.
-
-Free-tier limits and model availability change over time, so check each provider's current terms. When a provider returns a rate-limit or auth error, the app shows the offline playbook and records the reason.
-
-### Optional Supabase history and live feed
-
-1. Create a free project at https://supabase.com.
-2. Run `src/lib/storage/schema.sql` in the SQL editor. It creates a `scans` table for history and an `ingest_events` table for the live feed, both with row level security enabled.
-3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-
-Warning: the policies in `schema.sql` are demo grade. They let anyone holding the anon key (which the browser can read) select, insert and delete every `scans` row, and select and insert every `ingest_events` row, with no per-user check. Do not store real logs there until you add authentication and tighten the policies. Without these variables the app uses localStorage, and it also falls back to localStorage if a Supabase call fails.
-
-## Deploy to Vercel
-
-1. Push the repository to GitHub.
-2. In Vercel, choose Add New Project and import the GitHub repository. The framework is detected as Next.js.
-3. Under Environment Variables, add `GEMINI_API_KEY` or `GROQ_API_KEY` (optional). Add the two Supabase variables if webhook events must be visible across serverless instances, and `INGEST_TOKEN` to protect `/api/ingest`.
-4. Click Deploy.
-
-With zero environment variables the deployment still works and serves the offline playbook. The live deployment runs this way: `/api/health` reports no Gemini or Groq key, so it serves the offline MITRE playbook.
-
-## Security notes
-
-- LLM key handling: a key pasted in the UI lives only in sessionStorage and travels in the `x-llm-api-key` request header to `/api/playbook`. The route does not log or return it. Server-side keys come from environment variables.
-- Command allowlist: model-written containment commands are kept only if the binary is `ufw`, `iptables`, `ip6tables`, `fail2ban-client`, `nginx`, or the exact `systemctl reload nginx`. Shell metacharacters, destructive verbs (flush, delete, allow, stop and similar) and any IP other than the validated one are rejected. If nothing survives, the offline commands are used.
-- IP validation: the source IP must be a valid IPv4 or IPv6 literal, otherwise the placeholder `<ATTACKER_IP>` is used. It cannot reach a command or prompt in any other form.
-- Prompt-injection handling: log fields go into the prompt inside a `<<<LOG_DATA ... LOG_DATA>>>` block that is labeled untrusted, control characters and the delimiters are stripped, and field lengths are capped. The model also never decides the verdict. Category and severity in the final playbook are overwritten with the values from the detection engine.
-- Response validation: the model's JSON is schema-checked and length-capped before use.
-- CSV formula-injection guard: cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading single quote.
-- Ingest endpoint: `INGEST_TOKEN` (optional) gates POST and GET with the `x-ingest-token` header, compared in constant time. Requests are limited to 500 lines and 8,000 characters per line. CORS is open on purpose so webhooks work, so set a token on any public deployment that should not accept arbitrary events.
-- Input limits: `/api/analyze` rejects bodies over 2,000,000 characters or 20,000 lines (HTTP 413); the UI rejects files over 2 MB and anything but `.log` or `.txt`.
-
-## Limitations and future work
+## Limitations and roadmap
 
 Limitations:
 
-- The benchmark is synthetic and self-authored (see above). No real-world or public dataset such as a published honeypot log has been evaluated.
-- Only Apache access logs and SSH auth logs are parsed. Other lines are marked unknown.
-- Per-IP behavior is computed only within one upload or one ingest request (batch). There is no sliding-window state across requests.
-- Without Supabase, the ingest feed is a 500-event in-memory buffer that is best-effort on serverless hosts such as Vercel.
-- The benign-token suppression removes the anomaly-only safety net for non-signature high-entropy payloads inside the suppressed parameters (see above).
-- `/api/analyze` and `/api/playbook` have no authentication or rate limiting, and `/api/ingest` has none unless `INGEST_TOKEN` is set. On a public deployment with a server-side key, visitors can spend your free-tier quota.
-- The Supabase policies are demo grade (see above).
-- The containment commands are suggestions for an analyst to review. Nothing is executed by the app.
+- The benchmark is synthetic and self-authored. No real-world labeled dataset has been evaluated.
+- Per-IP behavior is computed within one upload or one ingest request. There is no sliding-window state across requests.
+- Without Supabase, the ingest feed is best-effort on serverless hosts.
+- Benign-token suppression removes the anomaly-only safety net for high-entropy payloads with no rule signature inside the suppressed parameters.
+- `/api/analyze` and `/api/playbook` have no authentication or rate limiting; `/api/ingest` has none unless `INGEST_TOKEN` is set.
+- Containment commands and exports are suggestions. Nothing is executed by the app.
 
-Future work (not implemented):
+Roadmap (not implemented):
 
-- Evaluate on public labeled log datasets and break down the 105 missed lines by cause.
-- More formats (nginx, auth.log variants, Windows events), and syslog or Kafka streaming with sliding-window per-IP state in a shared store (webhook ingestion is implemented; continuous streaming is not).
-- Sigma rule support and persistent SIEM integration.
-- Per-user authentication, row-level security per user, and rate limiting.
-- Forward alerts to a ticketing or chat system.
+- Syslog and Kafka streaming with sliding-window per-IP state in a shared store.
+- Sigma rule import.
+- Authentication, per-user row-level security and rate limiting.
+- Evaluation on real labeled log data.

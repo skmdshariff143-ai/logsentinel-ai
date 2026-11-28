@@ -72,9 +72,42 @@ function attack(r: Rng, d: Date): string[] {
   return Array.from({ length: int(r, 5, 6) }, () => `${syslogTime(d)} web01 sshd[${pid}]: Failed password for ${pick(r, ["root", "admin"])} from ${a} port ${port} ssh2`);
 }
 
-/** One POST worth of lines: usually 1 benign line, occasionally an attack (SSH bursts return 5-6 lines). */
+const API_PATHS = ["/api/v2/orders", "/api/v2/users/me", "/api/v2/products", "/api/v2/checkout", "/api/health"];
+const SSRF_URLS = [
+  "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+  "http://metadata.google.internal/computeMetadata/v1/",
+  "http://localhost:6379/",
+];
+// {"alg":"none","typ":"JWT"} . {"sub":"admin","role":"admin"} . (empty signature)
+const ALG_NONE_JWT = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiJ9.";
+
+/** Pino/Vercel-style JSON access log line. */
+function json(d: Date, fields: Record<string, unknown>): string {
+  return JSON.stringify({ time: d.toISOString(), level: "info", ...fields });
+}
+
+function jsonBenign(r: Rng, d: Date): string {
+  const path = pick(r, API_PATHS);
+  return json(d, { msg: "request completed", ip: ip(r), method: "GET", path, status: pick(r, [200, 200, 200, 201, 304]), bytes: int(r, 200, 8000), userAgent: pick(r, UA), requestId: uuid(r) });
+}
+
+function jsonAttack(r: Rng, d: Date): string {
+  const a = `${pick(r, [45, 185, 91, 203])}.${int(r, 0, 250)}.${int(r, 0, 250)}.${int(r, 2, 250)}`;
+  const base = { level: "warn", ip: a, userAgent: "python-requests/2.32", requestId: uuid(r) };
+  if (r() < 0.5) {
+    const url = `/api/v2/fetch?url=${encodeURIComponent(pick(r, SSRF_URLS))}`;
+    return json(d, { ...base, msg: "request completed", method: "GET", path: url, status: 200, bytes: 940 });
+  }
+  return json(d, { ...base, msg: "jwt accepted", method: "GET", path: "/api/v2/admin/users", status: 200, bytes: 2210, authorization: `Bearer ${ALG_NONE_JWT}` });
+}
+
+/** One POST worth of lines: usually 1 benign line, occasionally an attack, sometimes as a JSON line (SSH bursts return 5-6 lines). */
 export function nextBatch(r: Rng, now: Date = new Date()): string[] {
-  return r() < 0.1 ? attack(r, now) : benign(r, now);
+  const k = r();
+  if (k < 0.06) return attack(r, now);
+  if (k < 0.1) return [jsonAttack(r, now)];
+  if (k < 0.25) return [jsonBenign(r, now)];
+  return benign(r, now);
 }
 
 export const nextDelay = (r: Rng) => int(r, 500, 1000);

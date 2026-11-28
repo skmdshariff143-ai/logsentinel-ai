@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Severity } from "@/lib/detection/types";
-import { SEV } from "@/lib/client/theme";
+import { sevOf } from "@/lib/client/theme";
 
 export function Card({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
   return (
@@ -13,7 +13,7 @@ export function Card({ title, children, className = "" }: { title?: string; chil
 
 export function SevBadge({ severity }: { severity: Severity }) {
   return (
-    <span className={`inline-block rounded border px-2 py-0.5 text-xs font-semibold ${SEV[severity].badge}`}>{severity}</span>
+    <span className={`inline-block rounded border px-2 py-0.5 text-xs font-semibold ${sevOf(severity).badge}`}>{severity}</span>
   );
 }
 

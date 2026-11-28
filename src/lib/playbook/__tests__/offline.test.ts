@@ -3,7 +3,7 @@ import { offlinePlaybook, safeIp, PLACEHOLDER_IP } from '../offline';
 import type { AttackCategory } from '../../detection/types';
 import type { PlaybookInput } from '../types';
 
-const CATS: AttackCategory[] = ['SQL Injection', 'Cross-Site Scripting', 'Path Traversal', 'Command Injection', 'Brute Force', 'Credential Stuffing', 'Vulnerability Scanner', 'Anomalous Behavior', 'Benign'];
+const CATS: AttackCategory[] = ['SQL Injection', 'Cross-Site Scripting', 'Path Traversal', 'Command Injection', 'Brute Force', 'Credential Stuffing', 'SSRF', 'JWT Abuse', 'Vulnerability Scanner', 'Anomalous Behavior', 'Benign'];
 const input = (category: AttackCategory, ip: string | null): PlaybookInput => ({ category, ip, severity: 'High', riskScore: 88 });
 
 describe('safeIp', () => {
@@ -46,6 +46,11 @@ describe('offline playbook', () => {
     expect(id('Brute Force')).toBe('T1110.001');
     expect(id('Credential Stuffing')).toBe('T1110.004');
     expect(id('Vulnerability Scanner')).toBe('T1595.002');
+    expect(id('SSRF')).toBe('T1190');
+    expect(id('JWT Abuse')).toBe('T1550.001');
+    expect(offlinePlaybook(input('SSRF', '1.2.3.4')).mitre_tactic).toBe('Initial Access');
+    expect(offlinePlaybook(input('SSRF', '1.2.3.4')).plain_english_explanation).toContain('T1552.005');
+    expect(offlinePlaybook(input('JWT Abuse', '1.2.3.4')).mitre_tactic).toBe('Defense Evasion');
     expect(offlinePlaybook(input('Brute Force', '1.2.3.4')).mitre_tactic).toBe('Credential Access');
     expect(offlinePlaybook(input('Vulnerability Scanner', '1.2.3.4')).mitre_tactic).toBe('Reconnaissance');
     expect(offlinePlaybook(input('SQL Injection', '1.2.3.4')).mitre_tactic).toBe('Initial Access');

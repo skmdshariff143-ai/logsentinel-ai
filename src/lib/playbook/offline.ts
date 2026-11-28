@@ -122,6 +122,38 @@ const SPECS: Record<AttackCategory, Spec> = {
       'Alert on one IP touching many distinct usernames.',
     ],
   },
+  SSRF: {
+    mitre_tactic: 'Initial Access',
+    mitre_technique_id: 'T1190',
+    mitre_technique_name: 'Exploit Public-Facing Application',
+    plain_english_explanation:
+      'A request parameter made the server fetch a URL that points at internal infrastructure: a loopback or private address, a gopher/dict/file URL, or the cloud metadata service at 169.254.169.254. If the application follows it, the attacker can reach services that are not exposed to the internet and may steal instance credentials (follow-on technique T1552.005, Cloud Instance Metadata API). Check whether the response was a 200 with a body, and review cloud audit logs for use of the instance role.',
+    commands: (ip) => [...webBlock(ip), 'aws ec2 modify-instance-metadata-options --instance-id <INSTANCE_ID> --http-tokens required --http-endpoint enabled'],
+    long_term_hardening: [
+      'Require IMDSv2 (session tokens) on every instance and set the metadata hop limit to 1.',
+      'Apply egress filtering so application servers cannot reach 169.254.169.254, loopback or private ranges unless needed.',
+      'Validate outbound URLs against an allowlist of hosts and resolve DNS before connecting, rejecting private results.',
+      'Disable unused URL schemes (gopher, dict, file) in the HTTP client and do not follow redirects blindly.',
+      'Give instance roles least privilege so a leaked token has little value.',
+      'Alert on requests whose URL parameters contain internal IPs or metadata hostnames.',
+    ],
+  },
+  'JWT Abuse': {
+    mitre_tactic: 'Defense Evasion',
+    mitre_technique_id: 'T1550.001',
+    mitre_technique_name: 'Use Alternate Authentication Material: Application Access Token',
+    plain_english_explanation:
+      'The source presented a forged or manipulated JSON Web Token (an unsigned token with alg "none", or a kid header carrying a path or SQL payload) or repeatedly sent tokens that failed validation. If the service accepts such a token the attacker acts as another user without credentials, which can also enable lateral movement. Confirm the service rejected the token, and review activity for the identity named in the token.',
+    commands: webBlock,
+    long_term_hardening: [
+      'Reject tokens with alg "none" and pin the accepted algorithms server-side; never trust the alg header.',
+      'Rotate the signing keys if any forged token was accepted, and invalidate active sessions.',
+      'Treat the kid header as untrusted: look it up in an allowlist, never use it in file paths or SQL.',
+      'Use short token lifetimes with refresh-token rotation and check issuer, audience and expiry.',
+      'Rate-limit authentication failures per IP and alert on bursts of invalid signature or malformed token errors.',
+      'Use a maintained JWT library and keep it patched.',
+    ],
+  },
   'Vulnerability Scanner': {
     mitre_tactic: 'Reconnaissance',
     mitre_technique_id: 'T1595.002',

@@ -1,4 +1,4 @@
-export type LogFormat = 'apache' | 'ssh' | 'unknown';
+export type LogFormat = 'apache' | 'ssh' | 'json' | 'unknown';
 
 export interface ParsedLog {
   id: number;
@@ -14,6 +14,8 @@ export interface ParsedLog {
   bytes?: number;
   referrer?: string;
   userAgent?: string;
+  message?: string; // JSON logs: the human-readable log message
+  level?: string; // JSON logs: normalised level name (info, warn, error, ...)
   sshEvent?: 'failed_password' | 'invalid_user' | 'accepted' | 'disconnect' | 'other';
   username?: string;
   port?: number;
@@ -26,6 +28,8 @@ export type AttackCategory =
   | 'Command Injection'
   | 'Brute Force'
   | 'Credential Stuffing'
+  | 'SSRF'
+  | 'JWT Abuse'
   | 'Vulnerability Scanner'
   | 'Anomalous Behavior'
   | 'Benign';

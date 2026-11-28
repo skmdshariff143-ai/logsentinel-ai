@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import type { DetectionEvent, Severity } from "@/lib/detection/types";
 import { SEVERITIES } from "@/lib/client/theme";
 import { Card, Empty, SevBadge } from "@/components/dashboard/ui";
+import DefenseExports from "./DefenseExports";
 
 const PAGE = 25;
 
@@ -30,6 +31,10 @@ export default function TriageTab({ events, onOpen }: { events: DetectionEvent[]
   const slice = rows.slice(cur * PAGE, cur * PAGE + PAGE);
 
   return (
+    <div className="space-y-4">
+    <Card>
+      <DefenseExports events={events} />
+    </Card>
     <Card>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1">
@@ -126,5 +131,6 @@ export default function TriageTab({ events, onOpen }: { events: DetectionEvent[]
         </>
       )}
     </Card>
+    </div>
   );
 }

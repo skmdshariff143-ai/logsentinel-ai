@@ -58,7 +58,7 @@ function summarize(events: DetectionEvent[], latencyMs: number): AnalysisSummary
       ips.set(e.log.ip, r);
     }
   }
-  const known = (['apache', 'ssh'] as const).filter((f) => fmt[f]).sort((a, b) => fmt[b] - fmt[a]);
+  const known = (['apache', 'ssh', 'json'] as const).filter((f) => fmt[f]).sort((a, b) => fmt[b] - fmt[a]);
   const format: LogFormat = known[0] ?? 'unknown';
   return {
     total: events.length,

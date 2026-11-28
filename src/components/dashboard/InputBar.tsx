@@ -9,6 +9,7 @@ export const PRESETS = [
   { label: "Clean Apache", file: "clean-apache.log" },
   { label: "Web Attack Simulation", file: "web-attack-apache.log" },
   { label: "SSH Brute-Force", file: "ssh-bruteforce.log" },
+  { label: "Cloud API (JSON)", file: "cloud-api-json.log" },
 ];
 
 export default function InputBar({
@@ -27,7 +28,7 @@ export default function InputBar({
 
   const handleFile = async (f: File | undefined) => {
     if (!f) return;
-    if (!/\.(log|txt)$/i.test(f.name)) return onError("Unsupported file type. Please choose a .log or .txt file.");
+    if (!/\.(log|txt|json|jsonl)$/i.test(f.name)) return onError("Unsupported file type. Please choose a .log, .txt, .json or .jsonl file.");
     if (f.size > MAX_BYTES) return onError(`File is ${(f.size / 1048576).toFixed(1)} MB. The limit is 2 MB; please upload a smaller excerpt.`);
     onText(await f.text(), f.name);
   };
@@ -66,14 +67,14 @@ export default function InputBar({
         >
           <Upload className="shrink-0 text-sky-400" size={22} />
           <span className="min-w-0">
-            <span className="block text-sm font-medium">Drop a .log / .txt file here, or click to upload</span>
-            <span className="block text-xs text-slate-400">Apache access logs and SSH auth logs, up to 2 MB</span>
+            <span className="block text-sm font-medium">Drop a .log / .txt / .json / .jsonl file here, or click to upload</span>
+            <span className="block text-xs text-slate-400">Apache/Nginx access logs, SSH auth logs and JSON lines, up to 2 MB</span>
           </span>
         </button>
         <input
           ref={fileInput}
           type="file"
-          accept=".log,.txt,text/plain"
+          accept=".log,.txt,.json,.jsonl,text/plain,application/json"
           aria-label="Upload log file"
           className="sr-only"
           onChange={(e) => {

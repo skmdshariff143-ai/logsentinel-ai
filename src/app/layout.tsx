@@ -6,9 +6,9 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "LogSentinel AI — SOC Log Analyzer",
+  title: "LogSentinel AI — open-source SOC log analyzer & incident responder",
   description:
-    "Autonomous SOC log analyzer and incident responder: hybrid rules plus anomaly detection with AI-generated MITRE ATT&CK playbooks.",
+    "Open-source SOC log analyzer and incident responder: hybrid rules plus anomaly detection for Apache, Nginx, SSH and JSON logs, with MITRE ATT&CK playbooks.",
 };
 
 export const viewport: Viewport = { themeColor: "#090D16" };

@@ -1,12 +1,15 @@
 "use client";
 
-import { Download, FileSpreadsheet, Trash } from "lucide-react";
+import { Fragment, useState } from "react";
+import { Download, FileSpreadsheet, ShieldCheck, Trash } from "lucide-react";
 import type { StoredScan } from "@/lib/storage/history";
 import { downloadBlob, flaggedToCsv, safeName } from "@/lib/report/csv";
 import { downloadPdf } from "@/lib/report/pdf";
 import { Card, Empty } from "@/components/dashboard/ui";
+import DefenseExports from "@/components/triage/DefenseExports";
 
 export default function HistoryTab({ scans, onClear }: { scans: StoredScan[]; onClear: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
   if (scans.length === 0) return <Empty>No scans saved yet. Run a demo preset or upload a log to start your history.</Empty>;
 
   return (
@@ -35,7 +38,8 @@ export default function HistoryTab({ scans, onClear }: { scans: StoredScan[]; on
           </thead>
           <tbody>
             {scans.map((s) => (
-              <tr key={s.id} className="border-t border-slate-800">
+              <Fragment key={s.id}>
+              <tr className="border-t border-slate-800">
                 <td className="max-w-[220px] truncate px-3 py-2 font-medium">{s.source}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-slate-400">{new Date(s.createdAt).toLocaleString()}</td>
                 <td className="px-3 py-2 text-right font-mono">{s.summary.total}</td>
@@ -57,9 +61,24 @@ export default function HistoryTab({ scans, onClear }: { scans: StoredScan[]; on
                     >
                       <FileSpreadsheet size={12} /> CSV
                     </button>
+                    <button
+                      onClick={() => setOpen(open === s.id ? null : s.id)}
+                      aria-expanded={open === s.id}
+                      className="flex items-center gap-1 rounded border border-slate-600 px-2 py-1 text-xs hover:bg-slate-700"
+                    >
+                      <ShieldCheck size={12} /> Defense
+                    </button>
                   </div>
                 </td>
               </tr>
+              {open === s.id && (
+                <tr>
+                  <td colSpan={6} className="px-3 pb-4">
+                    <DefenseExports events={s.flagged} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

@@ -135,3 +135,18 @@ describe('OPTIONS /api/ingest', () => {
     expect((await post({ logLine: BENIGN })).headers.get('access-control-allow-origin')).toBe('*');
   });
 });
+
+describe('POST /api/ingest JSON lines', () => {
+  const ssrf = JSON.stringify({ time: '2024-03-05T08:00:00.000Z', level: 'info', msg: 'request completed', ip: '203.0.113.9', method: 'GET', path: '/api/fetch?url=http://169.254.169.254/latest/meta-data/', status: 200 });
+  const ok = JSON.stringify({ time: '2024-03-05T08:00:01.000Z', level: 'info', msg: 'request completed', ip: '198.51.100.2', method: 'GET', path: '/api/items', status: 200 });
+  it('flags a single JSON line', async () => {
+    const j: IngestPostResponse = await (await post({ logLine: ssrf })).json();
+    expect(j.events).toHaveLength(1);
+    expect(j.events[0].category).toBe('SSRF');
+    expect(j.events[0].isThreat).toBe(true);
+  });
+  it('handles a batch of JSON lines mixed with Apache', async () => {
+    const j: IngestPostResponse = await (await post({ logLines: [ok, ssrf, BENIGN] })).json();
+    expect(j.events.map((e) => e.isThreat)).toEqual([false, true, false]);
+  });
+});

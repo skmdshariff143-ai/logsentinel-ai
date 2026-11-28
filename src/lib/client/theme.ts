@@ -11,3 +11,6 @@ export const SEV: Record<Severity, { hex: string; text: string; badge: string }>
 };
 
 export const pct = (n: number, digits = 1) => `${(n * 100).toFixed(digits)}%`;
+
+/** SEV lookup that tolerates unknown severities from stored or remote data. */
+export const sevOf = (s: string) => SEV[s as Severity] ?? SEV.Low;

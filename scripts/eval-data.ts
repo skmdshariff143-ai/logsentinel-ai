@@ -216,9 +216,110 @@ function sshRows(r: Rng): Row[] {
   return rows;
 }
 
+// JSON-lines block (Vercel/Pino/CloudWatch-style API logs). Own seed, appended after the other blocks so they stay byte-for-byte unchanged.
+const b64u = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwtWith = (r: Rng, header: object, signed = true) => `${b64u(header)}.${b64u({ sub: `u${r.int(1, 999)}`, iat: 1715644800 })}.${signed ? rnd(r, 43) : ''}`;
+
+function jsonRows(): Row[] {
+  const r = makeRng(7777);
+  const rows: Row[] = [];
+  const UA = r.pick(BROWSER_UAS);
+  const ATK = (category: AttackCategory): Label => ({ isAttack: true, category });
+  const emit = (ip: string, t: number, method: string, path: string, status: number, label: Label, o: { auth?: string; user?: string; msg?: string } = {}) => {
+    const style = r.int(0, 2);
+    const msg = o.msg ?? 'request completed';
+    const body =
+      style === 0
+        ? { timestamp: t, method, path, statusCode: status, clientIp: ip, userAgent: UA, ...(o.auth ? { authorization: o.auth } : {}), ...(o.user ? { user: o.user } : {}), msg }
+        : style === 1
+          ? { level: status >= 500 ? 50 : status >= 400 ? 40 : 30, time: t, req: { method, url: path, headers: { 'user-agent': UA, ...(o.auth ? { authorization: o.auth } : {}) }, remoteAddress: ip }, res: { statusCode: status }, ...(o.user ? { user: o.user } : {}), msg }
+          : { '@timestamp': new Date(t).toISOString(), '@message': JSON.stringify({ ip, method, path, status, userAgent: UA, ...(o.auth ? { authorization: o.auth } : {}), ...(o.user ? { user: o.user } : {}), msg }) };
+    rows.push({ t, line: JSON.stringify(body), label });
+  };
+  const at = () => START + r.int(0, DAY);
+  const users = Array.from({ length: 25 }, () => ipv4(r));
+  const user = () => r.pick(users);
+  const bearer = () => `Bearer ${jwtWith(r, r.pick([{ alg: 'HS256', typ: 'JWT' }, { alg: 'RS256', typ: 'JWT', kid: `key-${r.int(1, 9)}` }]))}`;
+
+  // benign
+  for (let i = 0; i < 90; i++) emit(user(), at(), 'GET', `/api/items?id=${r.int(1, 900)}&sort=${r.pick(['name', 'price', 'date'])}`, 200, BENIGN);
+  for (let i = 0; i < 40; i++) emit(user(), at(), 'GET', `/auth/callback?code=${rnd(r, r.int(40, 80))}&state=${rnd(r, 32)}`, r.pick([200, 302]), BENIGN);
+  for (let i = 0; i < 60; i++) emit(user(), at(), 'GET', r.pick(['/api/me', '/api/orders', '/api/profile']), 200, BENIGN, { auth: bearer() });
+  for (let i = 0; i < 40; i++) emit(user(), at(), 'GET', `/api/orders/${uuid(r)}`, 200, BENIGN);
+  for (let i = 0; i < 40; i++) {
+    const h = rnd(r, 10, HEX);
+    emit(user(), at(), 'GET', r.pick([`/_next/static/chunks/main-${h}.js`, `/assets/app.${h}.css`, `/fonts/inter.${h}.woff2`]), 200, BENIGN);
+  }
+  for (let i = 0; i < 20; i++) emit(user(), at(), 'GET', r.pick(['/login?redirect=/home', '/logout?next=/dashboard', '/checkout?return=/cart']), r.pick([200, 302]), BENIGN);
+  for (let i = 0; i < 20; i++) emit(user(), at(), 'GET', `/api/image?url=${r.pick(['https://cdn.example.com/x.png', 'https://images.example.org/a/b.jpg'])}`, 200, BENIGN);
+  for (let i = 0; i < 20; i++) emit(user(), at(), 'GET', r.pick(['/api/search?q=select+a+seat', '/api/search?q=union+station', '/api/search?q=drop+shipping']), 200, BENIGN);
+  for (let i = 0; i < 25; i++) emit(user(), at(), 'GET', '/healthz', 200, BENIGN, { msg: r.pick(['health check ok', 'request completed']) });
+  // hard negatives: one user mistyping a password a few times, then succeeding
+  for (let i = 0; i < 8; i++) {
+    const ip = user(), name = `user${i}`, t0 = at();
+    for (let k = 0; k < r.int(1, 3); k++) emit(ip, t0 + k * 20_000, 'POST', '/api/auth/login', 401, BENIGN, { user: name, msg: 'invalid password' });
+    emit(ip, t0 + 90_000, 'POST', '/api/auth/login', 200, BENIGN, { user: name });
+  }
+  for (let i = 0; i < 25; i++) emit(user(), at(), 'POST', '/api/comments', 201, BENIGN, { msg: r.pick(['comment created', 'select statement cached', 'order by date applied']) });
+
+  // SSRF (the last two entries are DNS-based and invisible to signature rules)
+  const ssrfIps = Array.from({ length: 4 }, () => ipv4(r));
+  const SSRF = [
+    '/api/fetch?url=http://169.254.169.254/latest/meta-data/iam/security-credentials/',
+    '/api/fetch?url=http%3A%2F%2F169.254.169.254%2Flatest%2Fuser-data',
+    '/api/proxy?target=http://localhost:8080/admin',
+    '/api/image?url=http://127.0.0.1:6379/',
+    '/api/webhook?callback=http://[::1]:9000/',
+    '/api/fetch?url=http://metadata.google.internal/computeMetadata/v1/instance/',
+    '/api/fetch?url=gopher://127.0.0.1:6379/_FLUSHALL',
+    '/api/fetch?uri=dict://127.0.0.1:11211/stats',
+    '/api/proxy?dest=http://2130706433/',
+    '/api/proxy?dest=http://0x7f000001/admin',
+    '/api/feed?feed=http://192.168.0.1/router',
+    '/api/fetch?url=http://10.0.0.5:8500/v1/kv/?recurse',
+    '/api/fetch?url=http://172.17.0.1:2375/containers/json',
+    '/api/fetch?url=file:///app/.env',
+    '/api/fetch?url=http://user@127.0.0.1:80/',
+    '/api/fetch?url=http://localtest.me/admin',
+    '/api/fetch?url=http://attacker-rebind.example.net/latest/meta-data/',
+  ];
+  for (let i = 0; i < 50; i++) emit(r.pick(ssrfIps), at(), 'GET', r.pick(SSRF), r.pick([200, 200, 400, 403, 500]), ATK('SSRF'));
+
+  // JWT abuse (the last group is a forged token with a normal-looking header: not detectable from the header alone)
+  const jwtIps = Array.from({ length: 4 }, () => ipv4(r));
+  for (let i = 0; i < 30; i++) emit(r.pick(jwtIps), at(), 'GET', '/api/me', 200, ATK('JWT Abuse'), { auth: `Bearer ${jwtWith(r, { alg: r.pick(['none', 'None', 'NONE']), typ: 'JWT' }, false)}` });
+  for (let i = 0; i < 10; i++) emit(r.pick(jwtIps), at(), 'GET', '/api/me', 200, ATK('JWT Abuse'), { auth: `Bearer ${jwtWith(r, { alg: 'HS256', kid: r.pick(['../../../dev/null', "x' UNION SELECT 'k'--", '../../etc/passwd']) })}` });
+  for (let i = 0; i < 6; i++) emit(r.pick(jwtIps), at(), 'GET', '/api/me', 200, ATK('JWT Abuse'), { auth: `Bearer ${jwtWith(r, { alg: 'HS256', typ: 'JWT' })}` });
+  for (let b = 0; b < 4; b++) {
+    const ip = ipv4(r), t0 = at();
+    for (let i = 0; i < r.int(6, 12); i++) emit(ip, t0 + i * 4000, 'GET', '/api/me', 401, ATK('JWT Abuse'), { msg: r.pick(['invalid signature', 'jwt malformed', 'jwt expired']) });
+  }
+
+  // credential stuffing and brute force over JSON
+  const names = ['admin', 'root', 'test', 'guest', 'support', 'dev', 'oracle', 'demo', 'info', 'sales'];
+  for (let b = 0; b < 6; b++) {
+    const ip = ipv4(r);
+    let t = at();
+    for (let i = 0, n = r.int(6, 14); i < n; i++, t += r.int(1000, 5000)) emit(ip, t, 'POST', '/api/auth/login', 401, ATK('Credential Stuffing'), { user: r.pick(names) });
+  }
+  for (let b = 0; b < 3; b++) {
+    const ip = ipv4(r);
+    let t = at();
+    for (let i = 0, n = r.int(7, 15); i < n; i++, t += r.int(1000, 4000)) emit(ip, t, 'POST', '/api/session', 200, ATK('Brute Force'), { user: 'admin', msg: 'invalid password' });
+  }
+
+  // injection in JSON paths
+  const injIp = Array.from({ length: 4 }, () => ipv4(r));
+  const SQLI_J = ["/api/items?id=1' OR '1'='1", '/api/items?id=1%20UNION%20SELECT%20username,password%20FROM%20users--', "/api/search?q=' AND SLEEP(5)--", '/api/items?id=1;DROP%20TABLE%20users', '/api/items?id=1%20AND%201=1%20UNION%20ALL%20SELECT%20NULL,table_name%20FROM%20information_schema.tables'];
+  const XSS_J = ['/api/search?q=<script>alert(1)</script>', '/api/comment?text=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E', '/api/profile?name=<svg onload=alert(1)>', '/api/go?u=javascript:alert(document.cookie)'];
+  for (let i = 0; i < 40; i++) emit(r.pick(injIp), at(), 'GET', r.pick(SQLI_J), r.pick([200, 400, 500]), ATK('SQL Injection'));
+  for (let i = 0; i < 30; i++) emit(r.pick(injIp), at(), 'GET', r.pick(XSS_J), r.pick([200, 400]), ATK('Cross-Site Scripting'));
+  return rows;
+}
+
 export function generateEvalDataset(): EvalDataset {
   const r = makeRng(90210);
   const sorted = (rows: Row[]) => rows.sort((a, b) => a.t - b.t);
-  const rows = [...sorted(webRows(r)), ...sorted(sshRows(r))];
-  return { text: rows.map((x) => x.line).join('\n') + '\n', labels: rows.map((x) => x.label), formats: ['apache', 'ssh'], referenceYear: 2024 };
+  const rows = [...sorted(webRows(r)), ...sorted(sshRows(r)), ...sorted(jsonRows())];
+  return { text: rows.map((x) => x.line).join('\n') + '\n', labels: rows.map((x) => x.label), formats: ['apache', 'ssh', 'json'], referenceYear: 2024 };
 }

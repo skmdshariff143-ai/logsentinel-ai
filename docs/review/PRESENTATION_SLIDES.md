@@ -116,7 +116,7 @@ Speaker notes (30 s): The stack is Next.js 16, React 19, TypeScript, Tailwind an
 - Honest results: strong on synthetic data, expect lower on real traffic
 - Next: syslog or Kafka streaming, Sigma rules, persistent SIEM integration, rate limiting
 - Real labeled datasets and an independent attack generator
-- Viva prep: docs/VIVA_QA.md
+- Viva prep: docs/review/VIVA_QA.md
 
 Visual: Closing slide with three takeaway icons (shield, scale, roadmap arrow) and the live URL QR code again, bottom-right corner, plus the text "Questions".
 

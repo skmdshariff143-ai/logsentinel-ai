@@ -1,6 +1,6 @@
 import type { DetectionEvent } from "@/lib/detection/types";
 import type { IngestSource } from "@/lib/ingest/types";
-import { SEV } from "@/lib/client/theme";
+import { sevOf } from "@/lib/client/theme";
 import { Card, SevBadge } from "@/components/dashboard/ui";
 
 export interface LiveAlert {
@@ -24,7 +24,7 @@ export default function LiveAlertFeed({ alerts, onOpen }: { alerts: LiveAlert[];
               onClick={() => onOpen(e)}
               aria-label={`Open ${e.severity} ${e.category} alert from ${e.log.ip}`}
               className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-left text-xs hover:border-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
-              style={{ borderLeftColor: SEV[e.severity].hex, borderLeftWidth: 3 }}
+              style={{ borderLeftColor: sevOf(e.severity).hex, borderLeftWidth: 3 }}
             >
               <span className="font-mono text-slate-500">{clock(at)}</span>
               <SevBadge severity={e.severity} />
