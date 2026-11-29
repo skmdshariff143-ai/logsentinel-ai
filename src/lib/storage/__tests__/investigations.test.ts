@@ -100,24 +100,35 @@ describe('localStorage investigation state persistence', () => {
     expect(readLocalAnalystRecords()).toEqual({});
   });
 
-  it('sanitizes malformed or corrupted localStorage JSON gracefully', () => {
+  it('sanitizes malformed JSON, preserves custom qualitative dispositions, and defaults blank dispositions', () => {
     expect(parseLocalAnalystRecords('{broken-json')).toEqual({});
     expect(parseLocalAnalystRecords('[]')).toEqual({});
 
-    const cleaned = normalizeAnalystRecord(
+    const custom = normalizeAnalystRecord(
       {
         caseKey: 'case-1',
         status: 'InvalidStatus',
-        disposition: 'UnknownDisposition',
+        disposition: '  Authorized office NAT traffic  ',
         note: 'Valid analyst note',
         updatedAt: 'not-a-date',
       },
       'case-1',
     );
-    expect(cleaned).not.toBeNull();
-    expect(cleaned!.status).toBe('New');
-    expect(cleaned!.disposition).toBe('Unreviewed');
-    expect(cleaned!.note).toBe('Valid analyst note');
+    expect(custom).not.toBeNull();
+    expect(custom!.status).toBe('New');
+    expect(custom!.disposition).toBe('Authorized office NAT traffic');
+    expect(custom!.note).toBe('Valid analyst note');
+
+    const blank = normalizeAnalystRecord(
+      {
+        caseKey: 'case-2',
+        status: 'Investigating',
+        disposition: '   ',
+        note: '',
+      },
+      'case-2',
+    );
+    expect(blank!.disposition).toBe('Unreviewed');
   });
 
   it('merges local and remote records by keeping the newest timestamp', () => {

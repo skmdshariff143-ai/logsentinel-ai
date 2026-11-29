@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AnalystRecord, InvestigationDisposition, InvestigationStatus } from '@/lib/investigation/types';
-import { INVESTIGATION_DISPOSITIONS, INVESTIGATION_STATUSES } from '@/lib/investigation/types';
+import { INVESTIGATION_STATUSES } from '@/lib/investigation/types';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const STORE_FILE = path.join(DATA_DIR, 'investigations.json');
@@ -25,9 +25,11 @@ export function sanitizeAnalystRecord(raw: unknown): AnalystRecord | null {
   const status = INVESTIGATION_STATUSES.includes(o.status as InvestigationStatus)
     ? (o.status as InvestigationStatus)
     : 'New';
-  const disposition = INVESTIGATION_DISPOSITIONS.includes(o.disposition as InvestigationDisposition)
-    ? (o.disposition as InvestigationDisposition)
-    : 'Unreviewed';
+  const rawDisposition =
+    typeof o.disposition === 'string'
+      ? o.disposition.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 160)
+      : '';
+  const disposition: InvestigationDisposition = rawDisposition || 'Unreviewed';
   const note = typeof o.note === 'string' ? o.note.slice(0, 4000) : '';
   const updatedAt =
     typeof o.updatedAt === 'string' && !Number.isNaN(Date.parse(o.updatedAt))

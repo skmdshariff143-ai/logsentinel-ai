@@ -1,6 +1,5 @@
 import type { AnalysisResult } from '@/lib/detection/types';
 import {
-  INVESTIGATION_DISPOSITIONS,
   INVESTIGATION_STATUSES,
   type AnalystRecord,
   type InvestigationDisposition,
@@ -30,11 +29,11 @@ export function normalizeAnalystRecord(raw: unknown, fallbackKey?: string): Anal
   const status: InvestigationStatus = INVESTIGATION_STATUSES.includes(o.status as InvestigationStatus)
     ? (o.status as InvestigationStatus)
     : 'New';
-  const disposition: InvestigationDisposition = INVESTIGATION_DISPOSITIONS.includes(
-    o.disposition as InvestigationDisposition,
-  )
-    ? (o.disposition as InvestigationDisposition)
-    : 'Unreviewed';
+  const rawDisposition =
+    typeof o.disposition === 'string'
+      ? o.disposition.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 160)
+      : '';
+  const disposition: InvestigationDisposition = rawDisposition || 'Unreviewed';
   const note = typeof o.note === 'string' ? o.note.slice(0, 4000) : '';
   const updatedAt =
     typeof o.updatedAt === 'string' && !Number.isNaN(Date.parse(o.updatedAt))

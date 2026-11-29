@@ -6,17 +6,16 @@ import { fetchInvestigationBrief } from "@/lib/client/api";
 import { SEV } from "@/lib/client/theme";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
 import { buildLocalEvidenceSummary, buildRedactedEvidence } from "@/lib/investigation/brief";
-import {
-  INVESTIGATION_DISPOSITIONS,
-  INVESTIGATION_STATUSES,
-  type AnalystRecord,
-  type InvestigationBrief,
-  type InvestigationCase,
-  type InvestigationDisposition,
-  type InvestigationStatus,
+import type {
+  AnalystRecord,
+  InvestigationBrief,
+  InvestigationCase,
+  InvestigationDisposition,
+  InvestigationStatus,
 } from "@/lib/investigation/types";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
+import StatusDispositionControls from "./StatusDispositionControls";
 
 export default function InvestigationDetail({
   incident,
@@ -51,9 +50,10 @@ export default function InvestigationDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const normalizedDisposition = disposition.trim() || "Unreviewed";
   const dirty =
     status !== (record?.status ?? "New") ||
-    disposition !== (record?.disposition ?? "Unreviewed") ||
+    normalizedDisposition !== (record?.disposition ?? "Unreviewed") ||
     note !== (record?.note ?? "");
 
   const handleSave = async () => {
@@ -63,11 +63,12 @@ export default function InvestigationDetail({
       const next: AnalystRecord = {
         caseKey: incident.caseKey,
         status,
-        disposition,
+        disposition: normalizedDisposition,
         note,
         updatedAt: new Date().toISOString(),
         ...(brief ? { brief } : {}),
       };
+      setDisposition(normalizedDisposition);
       await onSaveRecord(next);
       setSaveMessage(`Saved at ${formatReadableTimestamp(next.updatedAt)}`);
     } finally {
@@ -249,37 +250,13 @@ export default function InvestigationDetail({
             ) : null}
           </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block text-xs text-slate-300">
-              <span className="mb-1 block font-medium">Status</span>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as InvestigationStatus)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-              >
-                {INVESTIGATION_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block text-xs text-slate-300">
-              <span className="mb-1 block font-medium">Disposition</span>
-              <select
-                value={disposition}
-                onChange={(e) => setDisposition(e.target.value as InvestigationDisposition)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-              >
-                {INVESTIGATION_DISPOSITIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <StatusDispositionControls
+            status={status}
+            disposition={disposition}
+            onStatusChange={setStatus}
+            onDispositionChange={setDisposition}
+            disabled={saving}
+          />
 
           <label className="mt-3 block text-xs text-slate-300">
             <span className="mb-1 block font-medium">Analyst note</span>

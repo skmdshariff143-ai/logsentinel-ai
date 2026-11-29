@@ -2,16 +2,11 @@ import type { AttackCategory, DetectionEvent, LogFormat, Severity } from '@/lib/
 
 export type InvestigationStatus = 'New' | 'Investigating' | 'Closed';
 
-export type InvestigationDisposition =
-  | 'Unreviewed'
-  | 'Confirmed malicious'
-  | 'Needs further review'
-  | 'Expected activity'
-  | 'False positive';
+export type InvestigationDisposition = string;
 
 export const INVESTIGATION_STATUSES: InvestigationStatus[] = ['New', 'Investigating', 'Closed'];
 
-export const INVESTIGATION_DISPOSITIONS: InvestigationDisposition[] = [
+export const INVESTIGATION_DISPOSITIONS: string[] = [
   'Unreviewed',
   'Confirmed malicious',
   'Needs further review',
