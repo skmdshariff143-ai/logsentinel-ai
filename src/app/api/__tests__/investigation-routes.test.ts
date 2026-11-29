@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { briefRateLimiter } from '@/lib/ai/rateLimit';
 import { analyzeLogs } from '@/lib/detection';
 import { buildInvestigations } from '@/lib/investigation/builder';
 import { buildRedactedEvidence } from '@/lib/investigation/brief';
@@ -20,6 +21,7 @@ describe('/api/brief and /api/investigations routes', () => {
   let tmpDir: string;
 
   beforeEach(() => {
+    briefRateLimiter.reset();
     tmpDir = mkdtempSync(join(tmpdir(), 'logsentinel-store-'));
     vi.stubEnv('LOGSENTINEL_STORE_FILE', join(tmpDir, 'investigations.json'));
     vi.stubEnv('GEMINI_API_KEY', '');
@@ -50,6 +52,42 @@ describe('/api/brief and /api/investigations routes', () => {
     expect(body.mode).toBe('local');
     expect(body.label).toBe('Local evidence summary');
     expect(body.citationCheck.valid).toBe(true);
+  });
+
+  it('POST /api/brief enforces 10 req/min per-IP rate limit with 429 and Retry-After', async () => {
+    const analysis = analyzeLogs(sampleLog, { referenceYear: 2026 });
+    const { incidents } = buildInvestigations(analysis, { datasetSource: 'Sample Investigation (Synthetic SSH)' });
+    const evidence = buildRedactedEvidence(incidents[0]);
+
+    for (let i = 0; i < 10; i++) {
+      const r = await briefPost(
+        new Request('http://localhost/api/brief', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.50' },
+          body: JSON.stringify({ evidence }),
+        }),
+      );
+      expect(r.status).toBe(200);
+    }
+
+    const blocked = await briefPost(
+      new Request('http://localhost/api/brief', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.50' },
+        body: JSON.stringify({ evidence }),
+      }),
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+
+    const otherIp = await briefPost(
+      new Request('http://localhost/api/brief', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.51' },
+        body: JSON.stringify({ evidence }),
+      }),
+    );
+    expect(otherIp.status).toBe(200);
   });
 
   it('PUT and GET /api/investigations persist analyst notes, status, and disposition across re-import', async () => {

@@ -189,12 +189,19 @@ export default function DetailDrawer({
           )}
           {pb && p && (
             <div className="space-y-4 text-sm">
-              <span
-                title={pb.fallbackReason ?? undefined}
-                className="inline-block rounded-full border border-slate-600 bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300"
-              >
-                {engineLabel(pb)}
-              </span>
+              <div className="space-y-1.5">
+                <span
+                  title={pb.fallbackReason ?? undefined}
+                  className="inline-block rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
+                >
+                  {engineLabel(pb)}
+                </span>
+                {pb.fallbackReason && (
+                  <p role="status" className="rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-xs text-amber-200/90">
+                    {pb.fallbackReason}
+                  </p>
+                )}
+              </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div className="rounded-md border border-slate-800 bg-slate-900 p-2">
                   <div className="text-[11px] text-slate-500">Tactic</div>

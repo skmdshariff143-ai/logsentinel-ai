@@ -1,3 +1,4 @@
+import { playbookRateLimiter, rateLimitResponse } from '../../../lib/ai/rateLimit';
 import { generatePlaybook } from '../../../lib/playbook/llm';
 import type { AttackCategory, Severity } from '../../../lib/detection/types';
 import type { PlaybookInput, Provider } from '../../../lib/playbook/types';
@@ -29,6 +30,11 @@ function toInput(e: unknown): PlaybookInput | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rl = playbookRateLimiter.check(request);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl, '/api/playbook');
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -42,5 +48,10 @@ export async function POST(request: Request): Promise<Response> {
   if (!PROVIDERS.includes(provider as Provider)) return Response.json({ error: 'Invalid "provider"' }, { status: 400 });
   // The key is only forwarded to the chosen provider; it is never logged or returned.
   const apiKey = request.headers.get('x-llm-api-key') ?? undefined;
-  return Response.json(await generatePlaybook(input, { provider: provider as Provider, apiKey }));
+  return Response.json(await generatePlaybook(input, { provider: provider as Provider, apiKey }), {
+    headers: {
+      'X-RateLimit-Limit': String(rl.limit),
+      'X-RateLimit-Remaining': String(rl.remaining),
+    },
+  });
 }

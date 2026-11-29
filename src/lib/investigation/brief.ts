@@ -1,4 +1,10 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  classifyProviderError,
+  GEMINI_HTTP_OPTIONS,
+  getGeminiApiKey,
+  getGeminiModel,
+} from '../ai/config';
 import type { BriefObservation, InvestigationBrief } from './types';
 import {
   allowedMetricKeys,
@@ -118,7 +124,7 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
 }
 
 export async function generateInvestigationBrief(evidence: RedactedEvidencePacket): Promise<InvestigationBrief> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return buildLocalEvidenceSummary(
       evidence,
@@ -126,15 +132,11 @@ export async function generateInvestigationBrief(evidence: RedactedEvidencePacke
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
+  const model = getGeminiModel();
   try {
     const ai = new GoogleGenAI({
       apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
+      httpOptions: GEMINI_HTTP_OPTIONS,
     });
     const prompt = buildBriefPrompt(evidence);
     const response = await withTimeout((abortSignal) =>
@@ -152,18 +154,18 @@ export async function generateInvestigationBrief(evidence: RedactedEvidencePacke
 
     const rawText = response.text;
     if (!rawText) {
-      return buildLocalEvidenceSummary(evidence, 'Gemini returned an empty response; showing local evidence summary.');
+      return buildLocalEvidenceSummary(evidence, 'Gemini returned an empty response, showing local evidence summary');
     }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawText.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
     } catch {
-      return buildLocalEvidenceSummary(evidence, 'Gemini returned invalid JSON; showing local evidence summary.');
+      return buildLocalEvidenceSummary(evidence, 'Gemini returned invalid JSON, showing local evidence summary');
     }
 
     if (!parsed || typeof parsed !== 'object') {
-      return buildLocalEvidenceSummary(evidence, 'Gemini returned an unexpected payload; showing local evidence summary.');
+      return buildLocalEvidenceSummary(evidence, 'Gemini returned an unexpected payload, showing local evidence summary');
     }
 
     const p = parsed as {
@@ -198,16 +200,11 @@ export async function generateInvestigationBrief(evidence: RedactedEvidencePacke
       ...validated,
     };
   } catch (err) {
-    const status = (err as { status?: number })?.status;
-    const msg = err instanceof Error ? err.message : '';
-    let reason = 'Gemini request failed; showing local evidence summary.';
-    if (status === 429 || /\b429\b|quota|rate.?limit/i.test(msg)) {
-      reason = 'Gemini rate limit or quota exceeded (429); showing local evidence summary.';
-    } else if (status === 401 || status === 403 || /api.?key|permission/i.test(msg)) {
-      reason = 'Server Gemini API key was rejected; showing local evidence summary.';
-    } else if (/timed out|AbortError/i.test(msg)) {
-      reason = `Gemini request timed out after ${TIMEOUT_MS / 1000}s; showing local evidence summary.`;
-    }
-    return buildLocalEvidenceSummary(evidence, reason);
+    const classified = classifyProviderError(err, {
+      provider: 'Gemini',
+      fallbackTarget: 'local evidence summary',
+      timeoutSeconds: TIMEOUT_MS / 1000,
+    });
+    return buildLocalEvidenceSummary(evidence, classified.message);
   }
 }

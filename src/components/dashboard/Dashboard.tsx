@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AnalysisResult, DetectionEvent } from "@/lib/detection/types";
-import { analyzeText, fetchHealth } from "@/lib/client/api";
+import { analyzeText, fetchHealth, type HealthResponse } from "@/lib/client/api";
 import { buildInvestigations, isSyntheticSourceName } from "@/lib/investigation/builder";
 import type { AnalystRecord, InvestigationCase } from "@/lib/investigation/types";
 import { clearHistory, loadHistory, saveScan, type StoredScan } from "@/lib/storage/history";
@@ -34,6 +34,7 @@ type TabId = (typeof TABS)[number]["id"];
 export default function Dashboard() {
   const [health, setHealth] = useState<"checking" | "online" | "offline">("checking");
   const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [aiHealth, setAiHealth] = useState<HealthResponse["ai"] | null>(null);
   const [tab, setTab] = useState<TabId>("investigations");
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [activeSource, setActiveSource] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export default function Dashboard() {
     fetchHealth().then((h) => {
       setHealth(h?.status === "ok" ? "online" : "offline");
       setGeminiConfigured(Boolean(h?.providers?.gemini));
+      setAiHealth(h?.ai ?? null);
     });
     loadHistory().then((scans) => {
       setHistory(scans);
@@ -208,6 +210,7 @@ export default function Dashboard() {
       <Header
         health={health}
         geminiConfigured={geminiConfigured}
+        aiHealth={aiHealth}
         onLoadSample={() => void loadSampleInvestigation()}
         loading={loading}
       />

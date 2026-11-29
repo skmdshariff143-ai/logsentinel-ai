@@ -1,5 +1,13 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import Groq from 'groq-sdk';
+import {
+  classifyProviderError,
+  GEMINI_HTTP_OPTIONS,
+  getGeminiApiKey,
+  getGeminiModel,
+  getGroqApiKey,
+  getGroqModel,
+} from '../ai/config';
 import { offlinePlaybook, PLACEHOLDER_IP, safeIp } from './offline';
 import type { Playbook, PlaybookInput, PlaybookResponse, Provider } from './types';
 
@@ -118,14 +126,15 @@ const SCHEMA = {
 
 class ProviderError extends Error {}
 
-function describeError(e: unknown): string {
+function describeError(e: unknown, provider: 'Gemini' | 'Groq' = 'Provider' as never): string {
   if (e instanceof ProviderError) return e.message;
-  const status = (e as { status?: number })?.status;
-  const msg = e instanceof Error ? e.message : '';
-  if (status === 429 || /\b429\b|quota|rate.?limit/i.test(msg)) return 'Provider rate limit or quota exceeded (429)';
-  if (status === 401 || status === 403 || /api key|unauthor|permission/i.test(msg)) return 'Provider rejected the API key';
-  if (e instanceof Error && e.name === 'AbortError') return `Request timed out after ${TIMEOUT_MS / 1000}s`;
-  return 'Provider request failed (network or service error)';
+  const providerLabel: 'Gemini' | 'Groq' | 'Provider' =
+    provider === 'Gemini' || provider === 'Groq' ? provider : 'Provider';
+  return classifyProviderError(e, {
+    provider: providerLabel,
+    fallbackTarget: 'offline playbook',
+    timeoutSeconds: TIMEOUT_MS / 1000,
+  }).message;
 }
 
 async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -154,12 +163,19 @@ function parseJson(text: string | null | undefined): unknown {
 }
 
 async function callGemini(key: string, model: string, prompt: string): Promise<string | undefined> {
-  const ai = new GoogleGenAI({ apiKey: key });
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: GEMINI_HTTP_OPTIONS });
+  const isGemini4 = /^gemini-4-/i.test(model);
   const res = await withTimeout((abortSignal) =>
     ai.models.generateContent({
       model,
       contents: prompt,
-      config: { systemInstruction: SYSTEM, responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2, abortSignal },
+      config: {
+        systemInstruction: SYSTEM,
+        responseMimeType: 'application/json',
+        responseSchema: SCHEMA,
+        ...(isGemini4 ? {} : { temperature: 0.2 }),
+        abortSignal,
+      },
     }),
   );
   return res.text;
@@ -177,20 +193,21 @@ async function callGroq(key: string, model: string, prompt: string): Promise<str
 }
 
 function resolveEngine(provider: Provider, apiKey?: string): { engine: 'gemini' | 'groq'; key: string } | { reason: string } {
-  const env = (n: string) => process.env[n]?.trim() || undefined;
   const user = apiKey?.trim() || undefined;
+  const envGemini = getGeminiApiKey();
+  const envGroq = getGroqApiKey();
   if (provider === 'offline') return { reason: '' };
   if (provider === 'gemini') {
-    const key = user ?? env('GEMINI_API_KEY');
+    const key = user ?? envGemini;
     return key ? { engine: 'gemini', key } : { reason: 'No Gemini API key configured' };
   }
   if (provider === 'groq') {
-    const key = user ?? env('GROQ_API_KEY');
+    const key = user ?? envGroq;
     return key ? { engine: 'groq', key } : { reason: 'No Groq API key configured' };
   }
   if (user) return { engine: user.startsWith('gsk_') ? 'groq' : 'gemini', key: user };
-  if (env('GEMINI_API_KEY')) return { engine: 'gemini', key: env('GEMINI_API_KEY')! };
-  if (env('GROQ_API_KEY')) return { engine: 'groq', key: env('GROQ_API_KEY')! };
+  if (envGemini) return { engine: 'gemini', key: envGemini };
+  if (envGroq) return { engine: 'groq', key: envGroq };
   return { reason: 'No API key configured; using offline playbook' };
 }
 
@@ -200,7 +217,7 @@ export async function generatePlaybook(input: PlaybookInput, opts: { provider: P
   if (!('engine' in target)) return offline(target.reason || undefined);
   try {
     const prompt = buildPrompt(input);
-    const model = target.engine === 'gemini' ? process.env.GEMINI_MODEL || 'gemini-2.5-flash' : process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+    const model = target.engine === 'gemini' ? getGeminiModel() : getGroqModel();
     const text = target.engine === 'gemini' ? await callGemini(target.key, model, prompt) : await callGroq(target.key, model, prompt);
     const pb = validatePlaybook(parseJson(text));
     if (!pb) return offline('Provider response failed validation');
@@ -218,6 +235,6 @@ export async function generatePlaybook(input: PlaybookInput, opts: { provider: P
       },
     };
   } catch (e) {
-    return offline(describeError(e));
+    return offline(describeError(e, target.engine === 'gemini' ? 'Gemini' : 'Groq'));
   }
 }

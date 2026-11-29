@@ -1,27 +1,32 @@
 "use client";
 
 import { Shield } from "lucide-react";
+import type { HealthResponse } from "@/lib/client/api";
 
 type Health = "checking" | "online" | "offline";
 
 export default function Header({
   health,
   geminiConfigured,
+  aiHealth,
   onLoadSample,
   loading,
 }: {
   health: Health;
   geminiConfigured: boolean;
+  aiHealth?: HealthResponse["ai"] | null;
   onLoadSample: () => void;
   loading: boolean;
 }) {
   const statusLabel =
     health === "online"
-      ? geminiConfigured
-        ? "Engine ready · Gemini configured on server"
-        : "Engine ready · Local evidence mode"
+      ? aiHealth
+        ? `Engine ready · ${aiHealth.statusLabel}`
+        : geminiConfigured
+          ? "Engine ready · Gemini configured on server"
+          : "Engine ready · offline fallback active"
       : health === "offline"
-        ? "API offline"
+        ? "API offline · offline fallback active"
         : "Checking engine...";
 
   return (
@@ -34,7 +39,11 @@ export default function Header({
           </span>
         </div>
 
-        <p className="hidden truncate text-xs text-slate-400 md:block" role="status">
+        <p
+          className="hidden truncate text-xs text-slate-400 md:block"
+          role="status"
+          title={aiHealth?.reason ?? undefined}
+        >
           {statusLabel}
         </p>
 

@@ -1,12 +1,12 @@
 import { connection } from "next/server";
+import { checkAiHealth } from "@/lib/ai/health";
 
 export async function GET() {
-  await connection(); // read env at request time, not build time
+  await connection(); // read env and live health probe at request time, not build time
+  const ai = await checkAiHealth();
   return Response.json({
     status: "ok",
-    providers: {
-      gemini: Boolean(process.env.GEMINI_API_KEY),
-      groq: Boolean(process.env.GROQ_API_KEY),
-    },
+    providers: ai.providers,
+    ai,
   });
 }

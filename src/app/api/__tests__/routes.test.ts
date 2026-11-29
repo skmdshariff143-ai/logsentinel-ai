@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { playbookRateLimiter } from '@/lib/ai/rateLimit';
 import { POST as analyze } from '../analyze/route';
 import { POST as playbook } from '../playbook/route';
 
@@ -32,6 +33,7 @@ describe('POST /api/analyze', () => {
 describe('POST /api/playbook', () => {
   const event = { category: 'Brute Force', ip: '203.0.113.7', severity: 'High', riskScore: 88 };
   beforeEach(() => {
+    playbookRateLimiter.reset();
     vi.stubEnv('GEMINI_API_KEY', '');
     vi.stubEnv('GROQ_API_KEY', '');
   });
@@ -63,5 +65,18 @@ describe('POST /api/playbook', () => {
     [{ event, provider: 'evil' }],
   ])('400 on invalid payload %#', async (b) => {
     expect((await playbook(req(b))).status).toBe(400);
+  });
+  it('enforces 10 req/min per IP rate limit with 429 and Retry-After', async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await playbook(req({ event, provider: 'offline' }, { 'x-forwarded-for': '198.51.100.10' }));
+      expect(r.status).toBe(200);
+    }
+    const blocked = await playbook(req({ event, provider: 'offline' }, { 'x-forwarded-for': '198.51.100.10' }));
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+
+    // Different IP is unaffected
+    const otherIp = await playbook(req({ event, provider: 'offline' }, { 'x-forwarded-for': '198.51.100.11' }));
+    expect(otherIp.status).toBe(200);
   });
 });

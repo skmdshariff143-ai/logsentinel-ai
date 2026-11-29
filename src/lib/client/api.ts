@@ -65,7 +65,22 @@ export async function fetchInvestigationBrief(incident: InvestigationCase): Prom
   return res.json();
 }
 
-export async function fetchHealth(): Promise<{ status: string; providers: { gemini: boolean; groq: boolean } } | null> {
+export interface HealthResponse {
+  status: string;
+  providers: { gemini: boolean; groq: boolean };
+  ai?: {
+    configuredEngine: "gemini" | "groq" | "offline";
+    model: string | null;
+    probeOk: boolean;
+    offlineFallbackActive: boolean;
+    statusLabel: string;
+    reason?: string;
+    checkedAt: string;
+    cached: boolean;
+  };
+}
+
+export async function fetchHealth(): Promise<HealthResponse | null> {
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
     return res.ok ? await res.json() : null;

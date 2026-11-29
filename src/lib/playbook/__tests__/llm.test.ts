@@ -14,6 +14,7 @@ vi.mock('groq-sdk', () => ({
   },
 }));
 
+import { DEFAULT_GEMINI_MODEL, DEFAULT_GROQ_MODEL } from '@/lib/ai/config';
 import { generatePlaybook, filterCommands, buildPrompt, validatePlaybook } from '../llm';
 import type { PlaybookInput } from '../types';
 
@@ -35,6 +36,8 @@ beforeEach(() => {
   groq.mockReset();
   vi.stubEnv('GEMINI_API_KEY', '');
   vi.stubEnv('GROQ_API_KEY', '');
+  vi.stubEnv('GEMINI_MODEL', '');
+  vi.stubEnv('GROQ_MODEL', '');
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -54,12 +57,18 @@ describe('generatePlaybook fallback', () => {
   it('provider offline -> offline', async () => {
     expect((await generatePlaybook(input, { provider: 'offline' })).engine).toBe('offline');
   });
-  it('429 from Gemini -> offline, secret not leaked', async () => {
-    gemini.mockRejectedValue(Object.assign(new Error('429 quota exceeded for key AIzaSECRET123'), { status: 429 }));
+  it('429 / RESOURCE_EXHAUSTED from Gemini -> offline, secret not leaked', async () => {
+    gemini.mockRejectedValue(Object.assign(new Error('429 RESOURCE_EXHAUSTED quota exceeded for key AIzaSECRET123'), { status: 429 }));
     const r = await generatePlaybook(input, { provider: 'gemini', apiKey: 'AIzaSECRET123' });
     expect(r.engine).toBe('offline');
     expect(JSON.stringify(r)).not.toContain('AIzaSECRET123');
-    expect(r.fallbackReason).toMatch(/429|rate/i);
+    expect(r.fallbackReason).toBe('Gemini quota reached, showing offline playbook');
+  });
+  it('404 retired model from Gemini -> offline with 404 reason', async () => {
+    gemini.mockRejectedValue(Object.assign(new Error('404 NOT_FOUND model retired'), { status: 404 }));
+    const r = await generatePlaybook(input, { provider: 'gemini', apiKey: 'AIzaSECRET123' });
+    expect(r.engine).toBe('offline');
+    expect(r.fallbackReason).toBe('Gemini model unavailable (404), showing offline playbook');
   });
   it('Groq network error -> offline', async () => {
     groq.mockRejectedValue(new Error('fetch failed'));
@@ -92,17 +101,24 @@ describe('generatePlaybook success + command post-filter', () => {
     gemini.mockResolvedValue({ text: JSON.stringify({ ...goodPlaybook, severity: 'Benign' }) });
     const r = await generatePlaybook(input, { provider: 'auto', apiKey: 'AIzaKey' });
     expect(r.engine).toBe('gemini');
-    expect(r.model).toBe('gemini-2.5-flash');
+    expect(r.model).toBe(DEFAULT_GEMINI_MODEL);
     expect(r.playbook.containment_commands).toEqual(['sudo ufw deny from 203.0.113.7 to any']);
     expect(r.playbook.severity).toBe('Critical');
     expect(gemini.mock.calls[0][0].config.responseMimeType).toBe('application/json');
+  });
+  it('gemini respects GEMINI_MODEL env override', async () => {
+    vi.stubEnv('GEMINI_MODEL', 'gemini-custom-flash');
+    gemini.mockResolvedValue({ text: JSON.stringify(goodPlaybook) });
+    const r = await generatePlaybook(input, { provider: 'gemini', apiKey: 'AIzaKey' });
+    expect(r.engine).toBe('gemini');
+    expect(r.model).toBe('gemini-custom-flash');
   });
   it('groq success via env key (auto)', async () => {
     vi.stubEnv('GROQ_API_KEY', 'gsk_env');
     groq.mockResolvedValue({ choices: [{ message: { content: JSON.stringify(goodPlaybook) } }] });
     const r = await generatePlaybook(input, { provider: 'auto' });
     expect(r.engine).toBe('groq');
-    expect(r.model).toBe('llama-3.3-70b-versatile');
+    expect(r.model).toBe(DEFAULT_GROQ_MODEL);
     expect(groq.mock.calls[0][0].response_format).toEqual({ type: 'json_object' });
   });
   it('all commands unsafe -> offline commands used', async () => {

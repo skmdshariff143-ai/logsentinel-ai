@@ -10,6 +10,7 @@ vi.mock('@google/genai', () => ({
   },
 }));
 
+import { DEFAULT_GEMINI_MODEL } from '@/lib/ai/config';
 import { analyzeLogs } from '@/lib/detection';
 import { buildInvestigations } from '../builder';
 import {
@@ -110,13 +111,13 @@ describe('investigation brief redaction, citation validation, and fallback', () 
     const brief = await generateInvestigationBrief(evidence);
 
     expect(brief.mode).toBe('gemini');
-    expect(brief.model).toBe('gemini-4-hydrogen');
+    expect(brief.model).toBe(DEFAULT_GEMINI_MODEL);
     expect(brief.citationCheck.valid).toBe(true);
     expect(brief.citationCheck.verifiedEventIds).toEqual(expect.arrayContaining([firstId, compromiseId]));
     expect(top.priority).toBe(originalPriority);
   });
 
-  it('falls back to Local evidence summary when Gemini returns only hallucinated citations or errors', async () => {
+  it('falls back to Local evidence summary on hallucinated citations, 429/RESOURCE_EXHAUSTED, and 404', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'server-side-test-key');
     generateContentMock.mockResolvedValue({
       text: JSON.stringify({
@@ -135,7 +136,17 @@ describe('investigation brief redaction, citation validation, and fallback', () 
     generateContentMock.mockRejectedValue(Object.assign(new Error('429 quota exceeded'), { status: 429 }));
     const brief2 = await generateInvestigationBrief(evidence);
     expect(brief2.mode).toBe('local');
-    expect(brief2.fallbackReason).toMatch(/429|rate limit/i);
+    expect(brief2.fallbackReason).toBe('Gemini quota reached, showing local evidence summary');
+
+    generateContentMock.mockRejectedValue(new Error('RESOURCE_EXHAUSTED: free tier limit hit'));
+    const brief3 = await generateInvestigationBrief(evidence);
+    expect(brief3.mode).toBe('local');
+    expect(brief3.fallbackReason).toBe('Gemini quota reached, showing local evidence summary');
+
+    generateContentMock.mockRejectedValue(Object.assign(new Error('404 NOT_FOUND: model retired'), { status: 404 }));
+    const brief4 = await generateInvestigationBrief(evidence);
+    expect(brief4.mode).toBe('local');
+    expect(brief4.fallbackReason).toBe('Gemini model unavailable (404), showing local evidence summary');
 
     // Local summary still passes validation cleanly
     const directLocal = buildLocalEvidenceSummary(evidence);

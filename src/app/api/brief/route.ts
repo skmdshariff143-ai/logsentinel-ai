@@ -1,3 +1,4 @@
+import { briefRateLimiter, rateLimitResponse } from '@/lib/ai/rateLimit';
 import { generateInvestigationBrief, redactSensitiveText, type RedactedEvidencePacket } from '@/lib/investigation/brief';
 import type { AttackCategory, LogFormat, Severity } from '@/lib/detection/types';
 
@@ -122,6 +123,11 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rl = briefRateLimiter.check(request);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl, '/api/brief');
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -134,5 +140,10 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'Invalid or incomplete structured evidence payload' }, { status: 400 });
   }
   const brief = await generateInvestigationBrief(evidence);
-  return Response.json(brief);
+  return Response.json(brief, {
+    headers: {
+      'X-RateLimit-Limit': String(rl.limit),
+      'X-RateLimit-Remaining': String(rl.remaining),
+    },
+  });
 }
