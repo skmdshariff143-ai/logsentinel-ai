@@ -1,5 +1,5 @@
 import type { AnalysisResult, DetectionEvent } from "@/lib/detection/types";
-import { buildRedactedEvidence } from "@/lib/investigation/brief";
+import { buildRedactedEvidence } from "@/lib/investigation/localSummary";
 import type { InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
 import type { PlaybookInput, PlaybookResponse } from "@/lib/playbook/types";
 import { getApiKey } from "./apikey";

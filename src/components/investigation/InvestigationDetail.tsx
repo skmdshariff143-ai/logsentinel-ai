@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, FileText, GitCompare, LoaderCircle, Save, Sparkles, X } from "lucide-react";
-import { fetchInvestigationBrief } from "@/lib/client/api";
+import { Check, Download, FileText, GitCompare, Save, X } from "lucide-react";
 import { SEV } from "@/lib/client/theme";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
-import { buildLocalEvidenceSummary, buildRedactedEvidence } from "@/lib/investigation/brief";
 import type {
   AnalystRecord,
   InvestigationBrief,
@@ -15,17 +13,20 @@ import type {
 } from "@/lib/investigation/types";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
+import InvestigationBriefPanel from "./InvestigationBriefPanel";
 import StatusDispositionControls from "./StatusDispositionControls";
 
 export default function InvestigationDetail({
   incident,
   record,
+  apiKeyAvailable = false,
   onSaveRecord,
   onCompare,
   onClose,
 }: {
   incident: InvestigationCase;
   record: AnalystRecord | null;
+  apiKeyAvailable?: boolean;
   onSaveRecord: (next: AnalystRecord) => Promise<void>;
   onCompare: (caseKey: string) => void;
   onClose: () => void;
@@ -36,8 +37,6 @@ export default function InvestigationDetail({
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [brief, setBrief] = useState<InvestigationBrief | null>(record?.brief ?? null);
-  const [briefLoading, setBriefLoading] = useState(false);
-  const [briefError, setBriefError] = useState<string | null>(null);
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
@@ -76,44 +75,16 @@ export default function InvestigationDetail({
     }
   };
 
-  const handleGenerateBrief = async () => {
-    setBriefLoading(true);
-    setBriefError(null);
-    try {
-      const generated = await fetchInvestigationBrief(incident);
-      setBrief(generated);
-      // Persist brief alongside current analyst record without altering analyst's status/disposition/note
-      await onSaveRecord({
-        caseKey: incident.caseKey,
-        status,
-        disposition,
-        note,
-        updatedAt: record?.updatedAt ?? new Date().toISOString(),
-        brief: generated,
-      });
-    } catch (err) {
-      // Keep the investigation open and preserve analyst notes; offer local evidence summary
-      const msg = err instanceof Error ? err.message : "Could not reach the brief endpoint.";
-      setBriefError(`${msg} Your analyst notes remain preserved.`);
-    } finally {
-      setBriefLoading(false);
-    }
-  };
-
-  const handleLocalSummaryFallback = async () => {
-    setBriefError(null);
-    const local = buildLocalEvidenceSummary(
-      buildRedactedEvidence(incident),
-      "Generated offline local evidence summary directly from structured incident evidence.",
-    );
-    setBrief(local);
+  const handleBriefGenerated = async (generated: InvestigationBrief) => {
+    setBrief(generated);
+    // Persist brief alongside current analyst record without altering analyst's status/disposition/note
     await onSaveRecord({
       caseKey: incident.caseKey,
       status,
-      disposition,
+      disposition: normalizedDisposition,
       note,
       updatedAt: record?.updatedAt ?? new Date().toISOString(),
-      brief: local,
+      brief: generated,
     });
   };
 
@@ -121,7 +92,7 @@ export default function InvestigationDetail({
     const currentRecord: AnalystRecord = {
       caseKey: incident.caseKey,
       status,
-      disposition,
+      disposition: normalizedDisposition,
       note,
       updatedAt: record?.updatedAt ?? new Date().toISOString(),
       ...(brief ? { brief } : {}),
@@ -362,144 +333,14 @@ export default function InvestigationDetail({
           </div>
         </section>
 
-        {/* Optional Gemini Investigation Brief / Local Evidence Summary */}
-        <section aria-labelledby="investigation-brief-heading" className="mt-6 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h3 id="investigation-brief-heading" className="text-sm font-semibold text-slate-100">
-                Investigation Brief (Optional Gemini / Local Summary)
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Sends minimum structured, redacted evidence only. Every factual claim is citation-checked against {incident.id}. Engine priority and analyst decisions remain independent.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={briefLoading}
-              onClick={() => void handleGenerateBrief()}
-              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
-            >
-              {briefLoading ? (
-                <>
-                  <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={14} aria-hidden="true" />
-                  {brief ? "Regenerate investigation brief" : "Generate investigation brief"}
-                </>
-              )}
-            </button>
-          </div>
-
-          {briefError && (
-            <div role="alert" className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-              <p>{briefError}</p>
-              <button
-                type="button"
-                onClick={() => void handleLocalSummaryFallback()}
-                className="mt-2 rounded-md border border-amber-400/50 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/20"
-              >
-                Generate local evidence summary instead
-              </button>
-            </div>
-          )}
-
-          {!brief && !briefLoading && !briefError && (
-            <p className="mt-3 text-xs text-slate-500">
-              Click &ldquo;Generate investigation brief&rdquo; to request an optional server-side Gemini summary, or an offline Local evidence summary if no server API key is configured.
-            </p>
-          )}
-
-          {brief && (
-            <div className="mt-4 space-y-4 border-t border-slate-800 pt-4 text-sm">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-                <span className="font-semibold text-sky-300">{brief.label}</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-emerald-400">
-                  Citation check: {brief.citationCheck.verifiedEventIds.length} event ID
-                  {brief.citationCheck.verifiedEventIds.length === 1 ? "" : "s"} verified,{" "}
-                  {brief.citationCheck.rejectedEventIds.length} rejected
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Advisory only</span>
-              </div>
-
-              {brief.fallbackReason && (
-                <p className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
-                  {brief.fallbackReason}
-                </p>
-              )}
-
-              <div className="space-y-3">
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-200">1. Observed facts</h4>
-                  <ul className="mt-1.5 space-y-1.5 text-xs leading-relaxed text-slate-200">
-                    {brief.observedFacts.map((item, idx) => (
-                      <li key={idx} className="space-y-1">
-                        <span>{item.statement}</span>
-                        <span className="ml-2 inline-flex flex-wrap gap-1.5 font-mono text-[11px] text-sky-400">
-                          {item.citations.map((c) =>
-                            /^EVT-\d{4}$/.test(c) ? (
-                              <button
-                                key={c}
-                                type="button"
-                                onClick={() => jumpToEvent(c)}
-                                className="underline-offset-2 hover:underline"
-                              >
-                                [{c}]
-                              </button>
-                            ) : (
-                              <span key={c} className="text-slate-400">
-                                [{c}]
-                              </span>
-                            ),
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-200">2. Possible interpretation</h4>
-                  <ul className="mt-1.5 space-y-1.5 text-xs leading-relaxed text-slate-300">
-                    {brief.possibleInterpretation.map((item, idx) => (
-                      <li key={idx}>
-                        {item.statement}
-                        {item.citations.length > 0 && (
-                          <span className="ml-2 font-mono text-[11px] text-slate-400">
-                            [{item.citations.join(", ")}]
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-200">3. Missing evidence</h4>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-300">
-                      {brief.missingEvidence.map((m, idx) => (
-                        <li key={idx}>{m}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-200">4. Next manual check</h4>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-300">
-                      {brief.nextManualCheck.map((n, idx) => (
-                        <li key={idx}>{n}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
+        {/* Optional Gemini Investigation Brief / Local Summary Generator */}
+        <InvestigationBriefPanel
+          incident={incident}
+          brief={brief}
+          apiKeyAvailable={apiKeyAvailable}
+          onBriefGenerated={handleBriefGenerated}
+          onJumpToEvent={jumpToEvent}
+        />
 
         {/* Ordered Event Timeline */}
         <section aria-labelledby="ordered-events-heading" className="mt-6 space-y-2.5 pb-6">

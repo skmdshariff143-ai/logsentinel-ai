@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeftRight, Download, Eye, GitCompare } from "lucide-react";
-import { compareInvestigations } from "@/lib/investigation/compare";
+import { compareIncidentsById } from "@/lib/investigation/comparisonEngine";
 import type { AnalystRecord, InvestigationCase } from "@/lib/investigation/types";
 import { SEV } from "@/lib/client/theme";
 import { downloadBlob, safeName } from "@/lib/report/csv";
@@ -53,9 +53,19 @@ export default function CompareView({
     );
   }
 
-  const left = allCases.find((c) => c.caseKey === leftKey) ?? allCases[0];
-  const right = allCases.find((c) => c.caseKey === rightKey && c.caseKey !== left.caseKey) ?? allCases.find((c) => c.caseKey !== left.caseKey) ?? allCases[1];
-  const comparison = compareInvestigations(left, right);
+  const resolvedLeft = allCases.find((c) => c.caseKey === leftKey || c.id === leftKey) ?? allCases[0];
+  const resolvedRight =
+    allCases.find((c) => (c.caseKey === rightKey || c.id === rightKey) && c.caseKey !== resolvedLeft.caseKey) ??
+    allCases.find((c) => c.caseKey !== resolvedLeft.caseKey) ??
+    allCases[1];
+
+  const result = compareIncidentsById(resolvedLeft.id, resolvedRight.id, allCases);
+  if (!result.ok) {
+    return <Empty>{result.error}</Empty>;
+  }
+
+  const comparison = result.comparison;
+  const { left, right, overlap } = comparison;
 
   const exportCase = (c: InvestigationCase) => {
     const rec = records[c.caseKey] ?? null;
@@ -152,6 +162,46 @@ export default function CompareView({
           </div>
         )}
       </section>
+
+      {/* Overlapping metadata & failure/success rate summary */}
+      <dl
+        aria-label="Overlapping metadata summary"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <div>
+          <dt className="text-xs text-slate-400">Time window overlap</dt>
+          <dd className="mt-1 text-xs font-medium text-slate-100">{overlap.timeWindow.label}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-400">Accounts involved &amp; overlap</dt>
+          <dd className="mt-1 font-mono text-xs tabular-nums text-slate-100">
+            {left.id}: {left.counts.distinctAccounts} · {right.id}: {right.counts.distinctAccounts}
+          </dd>
+          <dd className="mt-0.5 text-xs text-slate-400">
+            {overlap.sharedAccounts.length > 0
+              ? `Shared: ${overlap.sharedAccounts.join(", ")}`
+              : "0 overlapping accounts"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-400">Failure / success rates</dt>
+          <dd className="mt-1 font-mono text-xs tabular-nums text-slate-100">
+            {left.id}: {overlap.leftRates.failureRateLabel} fail / {overlap.leftRates.successRateLabel} ok
+          </dd>
+          <dd className="mt-0.5 font-mono text-xs tabular-nums text-slate-400">
+            {right.id}: {overlap.rightRates.failureRateLabel} fail / {overlap.rightRates.successRateLabel} ok
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-400">Shared detection rules</dt>
+          <dd className="mt-1 font-mono text-xs text-slate-100">
+            {overlap.sharedRuleIds.length > 0 ? overlap.sharedRuleIds.join(", ") : "None shared"}
+          </dd>
+          <dd className="mt-0.5 text-xs text-slate-400">
+            {overlap.sharedSources.length > 0 ? `Same source (${overlap.sharedSources[0]})` : "Distinct source IPs"}
+          </dd>
+        </div>
+      </dl>
 
       {/* Dynamic "Why these cases differ" panel */}
       <section aria-labelledby="why-differ-heading" className="rounded-xl border border-slate-700/80 bg-slate-900/90 p-5">

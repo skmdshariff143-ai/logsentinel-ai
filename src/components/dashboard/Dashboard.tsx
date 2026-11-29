@@ -314,6 +314,7 @@ export default function Dashboard() {
           key={selectedCase.caseKey}
           incident={selectedCase}
           record={records[selectedCase.caseKey] ?? null}
+          apiKeyAvailable={geminiConfigured}
           onSaveRecord={handleSaveRecord}
           onCompare={handleCompareFromDetail}
           onClose={() => setSelectedCaseKey(null)}
