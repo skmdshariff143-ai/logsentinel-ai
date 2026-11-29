@@ -81,8 +81,71 @@ function sshLog(): string[] {
   return sorted(out).slice(0, 200);
 }
 
+function sampleInvestigation(): string[] {
+  const out: { t: number; line: string }[] = [];
+  const t0 = Date.UTC(2026, 2, 14, 9, 0, 0);
+  let pid = 4100;
+  const add = (offsetSec: number, msg: string) => {
+    pid += 3;
+    out.push({ t: t0 + offsetSec * 1000, line: sshLine(t0 + offsetSec * 1000, msg, pid) });
+  };
+
+  // Plausible benign office NAT activity (10.10.4.25): 3 known engineers, 3 occasional typos amid 9 successful logins
+  add(10, 'Accepted publickey for alice from 10.10.4.25 port 51204 ssh2');
+  add(75, 'Failed password for bob from 10.10.4.25 port 51240 ssh2');
+  add(84, 'Accepted password for bob from 10.10.4.25 port 51242 ssh2');
+  add(150, 'Accepted publickey for carol from 10.10.4.25 port 51310 ssh2');
+  add(220, 'Disconnected from user alice 10.10.4.25 port 51204');
+  add(310, 'Accepted publickey for alice from 10.10.4.25 port 51408 ssh2');
+  add(415, 'Failed password for carol from 10.10.4.25 port 51488 ssh2');
+  add(426, 'Accepted password for carol from 10.10.4.25 port 51490 ssh2');
+  add(520, 'Accepted publickey for bob from 10.10.4.25 port 51520 ssh2');
+  add(615, 'Accepted publickey for alice from 10.10.4.25 port 51602 ssh2');
+  add(690, 'Failed password for alice from 10.10.4.25 port 51655 ssh2');
+  add(702, 'Accepted password for alice from 10.10.4.25 port 51657 ssh2');
+  add(780, 'Accepted publickey for carol from 10.10.4.25 port 51700 ssh2');
+  add(840, 'Accepted publickey for bob from 10.10.4.25 port 51740 ssh2');
+  add(890, 'Disconnected from user bob 10.10.4.25 port 51740');
+
+  // Benign automated backup key login from internal host (10.10.8.12)
+  add(120, 'Accepted publickey for backup-svc from 10.10.8.12 port 44102 ssh2');
+  add(195, 'Disconnected from user backup-svc 10.10.8.12 port 44102');
+  add(720, 'Accepted publickey for backup-svc from 10.10.8.12 port 44210 ssh2');
+  add(790, 'Disconnected from user backup-svc 10.10.8.12 port 44210');
+
+  // Incident 1 (Critical): Focused SSH brute force on single account (root) followed by successful compromise (SSH-001 + SSH-003)
+  const attacker1 = '198.51.100.44';
+  for (let i = 0; i < 14; i++) {
+    add(180 + i * 3, `Failed password for root from ${attacker1} port ${42100 + i * 7} ssh2`);
+  }
+  add(224, `Accepted password for root from ${attacker1} port 42210 ssh2`);
+  add(365, `Disconnected from user root ${attacker1} port 42210`);
+
+  // Incident 2 (High): Credential stuffing spraying 9 distinct accounts from one IP, 0 successes (SSH-002)
+  const attacker2 = '203.0.113.88';
+  const sprayedUsers = ['admin', 'oracle', 'postgres', 'ubuntu', 'git', 'deploy', 'jenkins', 'test', 'backup', 'admin', 'ubuntu', 'deploy'];
+  for (let i = 0; i < sprayedUsers.length; i++) {
+    const u = sprayedUsers[i];
+    const invalid = !['admin', 'deploy'].includes(u);
+    add(460 + i * 4, `Failed password for ${invalid ? 'invalid user ' : ''}${u} from ${attacker2} port ${39010 + i * 11} ssh2`);
+  }
+
+  // Incident 3 (High): Focused brute force on single account (deploy) with no successful login (SSH-001)
+  const attacker3 = '192.0.2.71';
+  for (let i = 0; i < 8; i++) {
+    add(640 + i * 4, `Failed password for deploy from ${attacker3} port ${48020 + i * 5} ssh2`);
+  }
+
+  return sorted(out);
+}
+
 mkdirSync(OUT, { recursive: true });
-const files: [string, string[]][] = [['clean-apache.log', cleanApache()], ['web-attack-apache.log', webAttack()], ['ssh-bruteforce.log', sshLog()]];
+const files: [string, string[]][] = [
+  ['clean-apache.log', cleanApache()],
+  ['web-attack-apache.log', webAttack()],
+  ['ssh-bruteforce.log', sshLog()],
+  ['sample-investigation.log', sampleInvestigation()],
+];
 for (const [name, lines] of files) {
   writeFileSync(join(OUT, name), lines.join('\n') + '\n');
   console.log(`${name}: ${lines.length} lines`);

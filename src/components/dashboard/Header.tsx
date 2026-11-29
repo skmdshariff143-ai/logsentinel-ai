@@ -1,74 +1,54 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { KeyRound, Radar } from "lucide-react";
-import type { Provider } from "@/lib/client/api";
-import { getApiKey, subscribeKey } from "@/lib/client/apikey";
-import ApiKeyModal from "./ApiKeyModal";
+import { Shield } from "lucide-react";
 
 type Health = "checking" | "online" | "offline";
 
 export default function Header({
   health,
-  provider,
-  onProvider,
+  geminiConfigured,
+  onLoadSample,
+  loading,
 }: {
   health: Health;
-  provider: Provider;
-  onProvider: (p: Provider) => void;
+  geminiConfigured: boolean;
+  onLoadSample: () => void;
+  loading: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const hasKey = useSyncExternalStore(
-    subscribeKey,
-    () => getApiKey() !== "",
-    () => false,
-  );
-  const pill = {
-    online: ["Engine Online", "border-emerald-500/40 bg-emerald-500/10 text-emerald-300", "bg-emerald-400"],
-    offline: ["Engine Offline", "border-rose-500/40 bg-rose-500/10 text-rose-300", "bg-rose-400"],
-    checking: ["Checking engine", "border-slate-600 bg-slate-800 text-slate-300", "bg-slate-400"],
-  }[health];
+  const statusLabel =
+    health === "online"
+      ? geminiConfigured
+        ? "Engine ready · Gemini configured on server"
+        : "Engine ready · Local evidence mode"
+      : health === "offline"
+        ? "API offline"
+        : "Checking engine...";
 
   return (
-    <header className="border-b border-slate-800 bg-slate-950/60 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2 text-sky-400">
-            <Radar size={22} />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold leading-tight tracking-tight">LogSentinel AI</h1>
-            <p className="truncate text-xs text-slate-400">Autonomous SOC Log Analyzer &amp; Incident Responder</p>
-          </div>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span role="status" className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${pill[1]}`}>
-            <span className={`h-2 w-2 rounded-full ${pill[2]} ${health === "online" ? "animate-pulse" : ""}`} />
-            {pill[0]}
+    <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5 shrink-0">
+          <Shield size={20} className="shrink-0 text-sky-400" aria-hidden="true" />
+          <span className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">
+            LogSentinel AI
           </span>
-          <label className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="sr-only sm:not-sr-only">AI provider</span>
-            <select
-              value={provider}
-              onChange={(e) => onProvider(e.target.value as Provider)}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
-            >
-              <option value="auto">Auto</option>
-              <option value="gemini">Gemini</option>
-              <option value="groq">Groq</option>
-              <option value="offline">Offline MITRE</option>
-            </select>
-          </label>
+        </div>
+
+        <p className="hidden truncate text-xs text-slate-400 md:block" role="status">
+          {statusLabel}
+        </p>
+
+        <div className="flex items-center gap-3 shrink-0">
           <button
-            onClick={() => setOpen(true)}
-            className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:bg-slate-800"
+            type="button"
+            disabled={loading}
+            onClick={onLoadSample}
+            className="whitespace-nowrap rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
           >
-            <KeyRound size={14} /> API Key
-            {hasKey && <span className="h-2 w-2 rounded-full bg-emerald-400" aria-label="key set" />}
+            {loading ? "Loading..." : "Load sample investigation"}
           </button>
         </div>
       </div>
-      {open && <ApiKeyModal onClose={() => setOpen(false)} />}
     </header>
   );
 }

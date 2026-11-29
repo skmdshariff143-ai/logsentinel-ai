@@ -1,26 +1,38 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { LoaderCircle, Upload } from "lucide-react";
+import { FolderSearch, LoaderCircle, Upload } from "lucide-react";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
+export const SAMPLE_INVESTIGATION = {
+  label: "Sample Investigation (Synthetic SSH)",
+  file: "sample-investigation.log",
+  isSynthetic: true,
+};
+
 export const PRESETS = [
-  { label: "Clean Apache", file: "clean-apache.log" },
-  { label: "Web Attack Simulation", file: "web-attack-apache.log" },
-  { label: "SSH Brute-Force", file: "ssh-bruteforce.log" },
+  { label: "SSH Brute-Force", file: "ssh-bruteforce.log", isSynthetic: true },
+  { label: "Web Attack Simulation", file: "web-attack-apache.log", isSynthetic: true },
+  { label: "Clean Apache", file: "clean-apache.log", isSynthetic: true },
 ];
 
 export default function InputBar({
   loading,
   error,
+  activeSource,
+  isSynthetic,
   onText,
   onError,
+  onLoadSample,
 }: {
   loading: boolean;
   error: string | null;
-  onText: (text: string, source: string) => void;
+  activeSource: string | null;
+  isSynthetic: boolean;
+  onText: (text: string, source: string, isSynthetic?: boolean) => void;
   onError: (msg: string) => void;
+  onLoadSample: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -29,14 +41,14 @@ export default function InputBar({
     if (!f) return;
     if (!/\.(log|txt)$/i.test(f.name)) return onError("Unsupported file type. Please choose a .log or .txt file.");
     if (f.size > MAX_BYTES) return onError(`File is ${(f.size / 1048576).toFixed(1)} MB. The limit is 2 MB; please upload a smaller excerpt.`);
-    onText(await f.text(), f.name);
+    onText(await f.text(), f.name, false);
   };
 
   const preset = async (p: (typeof PRESETS)[number]) => {
     try {
       const res = await fetch(`/samples/${p.file}`);
       if (!res.ok) throw new Error();
-      onText(await res.text(), p.label);
+      onText(await res.text(), p.label, p.isSynthetic);
     } catch {
       onError("Could not load the demo log. Please try again.");
     }
@@ -55,52 +67,78 @@ export default function InputBar({
           setDrag(false);
           void handleFile(e.dataTransfer.files[0]);
         }}
-        className={`flex flex-col items-stretch gap-3 rounded-xl border-2 border-dashed p-4 transition-colors lg:flex-row lg:items-center ${
-          drag ? "border-sky-400 bg-sky-500/10" : "border-slate-700 bg-slate-900/50"
+        className={`flex flex-col gap-3 rounded-xl border p-4 transition-colors lg:flex-row lg:items-center ${
+          drag ? "border-sky-400 bg-sky-500/10" : "border-slate-800 bg-slate-900/60"
         }`}
       >
-        <button
-          onClick={() => fileInput.current?.click()}
-          disabled={loading}
-          className="flex flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-slate-800/60 disabled:opacity-50"
-        >
-          <Upload className="shrink-0 text-sky-400" size={22} />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">Drop a .log / .txt file here, or click to upload</span>
-            <span className="block text-xs text-slate-400">Apache access logs and SSH auth logs, up to 2 MB</span>
-          </span>
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".log,.txt,text/plain"
-          aria-label="Upload log file"
-          className="sr-only"
-          onChange={(e) => {
-            void handleFile(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Demo presets">
+        <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onLoadSample}
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
+          >
+            <FolderSearch size={16} aria-hidden="true" />
+            Load sample investigation
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950/70 px-3.5 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Upload size={15} className="text-sky-400" aria-hidden="true" />
+            Upload .log / .txt
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".log,.txt,text/plain"
+            aria-label="Upload log file"
+            className="sr-only"
+            onChange={(e) => {
+              void handleFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Additional synthetic log presets">
+          <span className="text-xs text-slate-500">Other presets:</span>
           {PRESETS.map((p) => (
             <button
               key={p.file}
+              type="button"
               disabled={loading}
               onClick={() => void preset(p)}
-              className="rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-sm hover:border-sky-500 hover:bg-slate-700 disabled:opacity-50"
+              className="whitespace-nowrap rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-sky-500/60 hover:text-white disabled:opacity-50"
             >
               {p.label}
             </button>
           ))}
         </div>
       </div>
+
+      {activeSource && !loading && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+          <span>
+            Active dataset: <strong className="font-medium text-slate-200">{activeSource}</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{isSynthetic ? "Synthetic demonstration dataset (not live production traffic)" : "Uploaded log file"}</span>
+          <span aria-hidden="true">·</span>
+          <span>Re-importing the same file preserves saved analyst notes and dispositions</span>
+        </div>
+      )}
+
       {loading && (
         <p role="status" className="flex items-center gap-2 text-sm text-sky-300">
-          <LoaderCircle className="animate-spin" size={16} /> Analyzing logs...
+          <LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Analyzing logs and building ranked incident queue...
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
+        <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200">
           {error}
         </p>
       )}

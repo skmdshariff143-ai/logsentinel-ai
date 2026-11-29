@@ -1,21 +1,35 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-sans-app",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-mono-app",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
 
 export const metadata: Metadata = {
-  title: "LogSentinel AI — SOC Log Analyzer",
+  title: "LogSentinel AI — Cybersecurity Investigation Workbench",
   description:
-    "Autonomous SOC log analyzer and incident responder: hybrid rules plus anomaly detection with AI-generated MITRE ATT&CK playbooks.",
+    "AI-assisted SOC log investigation workbench: deterministic rules, anomaly scoring, side-by-side case comparison, optional Gemini investigation briefs, and Markdown evidence exports.",
+  openGraph: {
+    title: "LogSentinel AI — Cybersecurity Investigation Workbench",
+    description:
+      "AI-assisted SOC log investigation workbench with incident ranking, side-by-side comparison, citation-checked briefs, and Markdown evidence export.",
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#090D16" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -73,7 +73,7 @@ export default function OverviewCharts({ summary: s }: { summary: AnalysisSummar
               <BarChart data={ips} layout="vertical" margin={{ left: 8, right: 16 }}>
                 <CartesianGrid stroke="#1e293b" horizontal={false} />
                 <XAxis type="number" {...axis} allowDecimals={false} />
-                <YAxis type="category" dataKey="ip" width={110} {...axis} tick={{ fontFamily: "var(--font-geist-mono)", fontSize: 11, fill: "#94a3b8" }} />
+                <YAxis type="category" dataKey="ip" width={110} {...axis} tick={{ fontFamily: "var(--font-mono-app)", fontSize: 11, fill: "#94a3b8" }} />
                 <Tooltip {...tip} cursor={{ fill: "#1e293b" }} />
                 <Bar dataKey="count" name="Events" fill={SEV.High.hex} radius={[0, 4, 4, 0]} />
               </BarChart>

@@ -1,0 +1,35 @@
+const RULE_THRESHOLDS: Record<string, string> = {
+  'SSH-001': '>= 5 failed SSH logins in 60s OR >= 10 total failures (> 2x accepted) from one IP',
+  'SSH-002': '>= 4 distinct SSH usernames failed from one IP',
+  'SSH-003': 'Successful SSH login (Accepted) after brute-force or stuffing threshold crossed',
+  'SCAN-001': 'Known vulnerability scanner signature in HTTP User-Agent',
+  'SCAN-002': '>= 5 failed (4xx/5xx) HTTP requests to sensitive paths from one IP',
+  'SQLI-001': 'Signature match: UNION SELECT SQL injection payload',
+  'SQLI-002': 'Signature match: SQL boolean tautology (OR/AND 1=1)',
+  'SQLI-003': 'Signature match: Time-based blind SQL injection function',
+  'SQLI-004': 'Signature match: Database schema enumeration keyword',
+  'SQLI-005': 'Signature match: Quote followed by SQL comment terminator',
+  'SQLI-006': 'Signature match: Stacked SQL statement after semicolon',
+  'SQLI-007': 'Signature match: SQL error/file extraction function',
+  'SQLI-008': 'Signature match: SQL ORDER BY column probing',
+  'XSS-001': 'Signature match: <script> tag injection',
+  'XSS-002': 'Signature match: Active javascript: URI payload',
+  'XSS-003': 'Signature match: Inline HTML event handler attribute',
+  'XSS-004': 'Signature match: Embedded svg/iframe/object/embed tag',
+  'XSS-005': 'Signature match: DOM cookie or location access payload',
+  'XSS-006': 'Signature match: JavaScript execution primitive (alert/eval/fromCharCode)',
+  'PT-001': 'Signature match: Directory traversal sequence (../)',
+  'PT-002': 'Signature match: Sensitive Unix system file path',
+  'PT-003': 'Signature match: Sensitive Windows system file path',
+  'PT-004': 'Signature match: Null-byte path truncation',
+  'PT-005': 'Signature match: File inclusion wrapper scheme',
+  'CMD-001': 'Signature match: Shell metacharacter followed by OS command',
+  'CMD-002': 'Signature match: Backtick command substitution',
+  'CMD-003': 'Signature match: Shell substitution $(...) or ${IFS}',
+  'CMD-004': 'Signature match: Chained command (&&/||) or reverse shell',
+  'CMD-005': 'Signature match: Shellshock or JNDI lookup payload',
+};
+
+export function ruleThresholdFor(ruleId: string): string {
+  return RULE_THRESHOLDS[ruleId] ?? 'Deterministic rule signature match';
+}

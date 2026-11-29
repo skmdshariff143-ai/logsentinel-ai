@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T14:03:38.555Z",
+  "generatedAt": "2026-11-29T02:58:54.122Z",
   "dataset": {
     "totalLines": 3238,
     "attackLines": 1080,
@@ -15,9 +15,9 @@
     "f1": 0.9489,
     "falsePositiveRate": 0,
     "accuracy": 0.9676,
-    "avgLatencyMs": 36.6039,
-    "p95LatencyMs": 44.0119,
-    "latencyPer1kLinesMs": 11.3045
+    "avgLatencyMs": 35.2752,
+    "p95LatencyMs": 47.5582,
+    "latencyPer1kLinesMs": 10.8941
   },
   "confusion": {
     "tp": 975,
