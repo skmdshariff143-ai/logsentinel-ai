@@ -1,0 +1,682 @@
+{
+  "seed": 7301,
+  "version": 1,
+  "queueDates": [
+    "2026-03-16",
+    "2026-03-17",
+    "2026-03-18",
+    "2026-03-19",
+    "2026-03-20",
+    "2026-03-23",
+    "2026-03-24"
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "S01",
+      "queueDay": 1,
+      "label": "malicious",
+      "kind": "spray-success",
+      "eventIds": [
+        "evt-001058",
+        "evt-001059",
+        "evt-001060",
+        "evt-001061",
+        "evt-001062",
+        "evt-001063",
+        "evt-001064"
+      ]
+    },
+    {
+      "scenarioId": "S02",
+      "queueDay": 1,
+      "label": "malicious",
+      "kind": "brute-nosuccess",
+      "eventIds": [
+        "evt-001095",
+        "evt-001096",
+        "evt-001097",
+        "evt-001098",
+        "evt-001099",
+        "evt-001100",
+        "evt-001101",
+        "evt-001102",
+        "evt-001103",
+        "evt-001104",
+        "evt-001105",
+        "evt-001106",
+        "evt-001107",
+        "evt-001108",
+        "evt-001109",
+        "evt-001110",
+        "evt-001111",
+        "evt-001112",
+        "evt-001113",
+        "evt-001114",
+        "evt-001115",
+        "evt-001116",
+        "evt-001117",
+        "evt-001118",
+        "evt-001119",
+        "evt-001120",
+        "evt-001121",
+        "evt-001122",
+        "evt-001123"
+      ]
+    },
+    {
+      "scenarioId": "S03",
+      "queueDay": 1,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001050",
+        "evt-001051",
+        "evt-001052"
+      ]
+    },
+    {
+      "scenarioId": "S04",
+      "queueDay": 1,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001090",
+        "evt-001091",
+        "evt-001092",
+        "evt-001094"
+      ]
+    },
+    {
+      "scenarioId": "S05",
+      "queueDay": 1,
+      "label": "benign",
+      "kind": "nat-rush",
+      "eventIds": [
+        "evt-000996",
+        "evt-000997",
+        "evt-000998",
+        "evt-000999",
+        "evt-001000",
+        "evt-001001",
+        "evt-001002",
+        "evt-001003",
+        "evt-001004",
+        "evt-001005",
+        "evt-001006",
+        "evt-001007"
+      ]
+    },
+    {
+      "scenarioId": "S06",
+      "queueDay": 1,
+      "label": "benign",
+      "kind": "forgot-password",
+      "eventIds": [
+        "evt-001034",
+        "evt-001035",
+        "evt-001036",
+        "evt-001037",
+        "evt-001039",
+        "evt-001040",
+        "evt-001041"
+      ]
+    },
+    {
+      "scenarioId": "S07",
+      "queueDay": 2,
+      "label": "malicious",
+      "kind": "spray-nosuccess",
+      "eventIds": [
+        "evt-001124",
+        "evt-001125",
+        "evt-001126",
+        "evt-001127",
+        "evt-001128",
+        "evt-001129",
+        "evt-001130",
+        "evt-001131"
+      ]
+    },
+    {
+      "scenarioId": "S08",
+      "queueDay": 2,
+      "label": "malicious",
+      "kind": "brute-success",
+      "eventIds": [
+        "evt-001151",
+        "evt-001152",
+        "evt-001153",
+        "evt-001154",
+        "evt-001155",
+        "evt-001157",
+        "evt-001158",
+        "evt-001159",
+        "evt-001160",
+        "evt-001162",
+        "evt-001163",
+        "evt-001164",
+        "evt-001165",
+        "evt-001166",
+        "evt-001167",
+        "evt-001168",
+        "evt-001169",
+        "evt-001170",
+        "evt-001171",
+        "evt-001172"
+      ]
+    },
+    {
+      "scenarioId": "S09",
+      "queueDay": 2,
+      "label": "malicious",
+      "kind": "slow-spray",
+      "eventIds": [
+        "evt-001240",
+        "evt-001241",
+        "evt-001242",
+        "evt-001243"
+      ]
+    },
+    {
+      "scenarioId": "S10",
+      "queueDay": 2,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001195",
+        "evt-001196",
+        "evt-001198"
+      ]
+    },
+    {
+      "scenarioId": "S11",
+      "queueDay": 2,
+      "label": "benign",
+      "kind": "holiday-return",
+      "eventIds": [
+        "evt-001181",
+        "evt-001182",
+        "evt-001183",
+        "evt-001184",
+        "evt-001185",
+        "evt-001186",
+        "evt-001187"
+      ]
+    },
+    {
+      "scenarioId": "S12",
+      "queueDay": 2,
+      "label": "benign",
+      "kind": "service-chronic",
+      "eventIds": [
+        "evt-001225",
+        "evt-001226",
+        "evt-001227",
+        "evt-001228",
+        "evt-001229",
+        "evt-001230",
+        "evt-001231",
+        "evt-001232",
+        "evt-001233"
+      ]
+    },
+    {
+      "scenarioId": "S13",
+      "queueDay": 3,
+      "label": "malicious",
+      "kind": "spray-success",
+      "eventIds": [
+        "evt-001288",
+        "evt-001289",
+        "evt-001290",
+        "evt-001291",
+        "evt-001292",
+        "evt-001293",
+        "evt-001294",
+        "evt-001295"
+      ]
+    },
+    {
+      "scenarioId": "S14",
+      "queueDay": 3,
+      "label": "malicious",
+      "kind": "spray-outside-window",
+      "eventIds": [
+        "evt-001343",
+        "evt-001344",
+        "evt-001345",
+        "evt-001346",
+        "evt-001347"
+      ]
+    },
+    {
+      "scenarioId": "S15",
+      "queueDay": 3,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001311",
+        "evt-001312",
+        "evt-001313",
+        "evt-001315"
+      ]
+    },
+    {
+      "scenarioId": "S16",
+      "queueDay": 3,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001340",
+        "evt-001341",
+        "evt-001342"
+      ]
+    },
+    {
+      "scenarioId": "S17",
+      "queueDay": 3,
+      "label": "benign",
+      "kind": "nat-rush",
+      "eventIds": [
+        "evt-001246",
+        "evt-001247",
+        "evt-001248",
+        "evt-001249",
+        "evt-001250",
+        "evt-001252",
+        "evt-001253",
+        "evt-001254",
+        "evt-001255",
+        "evt-001256"
+      ]
+    },
+    {
+      "scenarioId": "S18",
+      "queueDay": 3,
+      "label": "benign",
+      "kind": "forgot-password",
+      "eventIds": [
+        "evt-001327",
+        "evt-001328",
+        "evt-001330",
+        "evt-001331",
+        "evt-001332",
+        "evt-001333",
+        "evt-001335"
+      ]
+    },
+    {
+      "scenarioId": "S19",
+      "queueDay": 4,
+      "label": "malicious",
+      "kind": "brute-success",
+      "eventIds": [
+        "evt-001450",
+        "evt-001451",
+        "evt-001452",
+        "evt-001453",
+        "evt-001454",
+        "evt-001455",
+        "evt-001456",
+        "evt-001457",
+        "evt-001458",
+        "evt-001459",
+        "evt-001460",
+        "evt-001461",
+        "evt-001462",
+        "evt-001463",
+        "evt-001464",
+        "evt-001465",
+        "evt-001466",
+        "evt-001467",
+        "evt-001468",
+        "evt-001469"
+      ]
+    },
+    {
+      "scenarioId": "S20",
+      "queueDay": 4,
+      "label": "malicious",
+      "kind": "spray-nosuccess",
+      "eventIds": [
+        "evt-001348",
+        "evt-001349",
+        "evt-001350",
+        "evt-001351",
+        "evt-001352"
+      ]
+    },
+    {
+      "scenarioId": "S21",
+      "queueDay": 4,
+      "label": "malicious",
+      "kind": "brute-outside-window",
+      "eventIds": [
+        "evt-001442",
+        "evt-001443",
+        "evt-001444",
+        "evt-001445",
+        "evt-001446",
+        "evt-001447",
+        "evt-001448",
+        "evt-001449"
+      ]
+    },
+    {
+      "scenarioId": "S22",
+      "queueDay": 4,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001433",
+        "evt-001434",
+        "evt-001436"
+      ]
+    },
+    {
+      "scenarioId": "S23",
+      "queueDay": 4,
+      "label": "benign",
+      "kind": "holiday-return",
+      "eventIds": [
+        "evt-001381",
+        "evt-001383",
+        "evt-001385",
+        "evt-001386",
+        "evt-001387",
+        "evt-001388"
+      ]
+    },
+    {
+      "scenarioId": "S24",
+      "queueDay": 4,
+      "label": "benign",
+      "kind": "service-chronic",
+      "eventIds": [
+        "evt-001422",
+        "evt-001423",
+        "evt-001424",
+        "evt-001425",
+        "evt-001426",
+        "evt-001427",
+        "evt-001428",
+        "evt-001429"
+      ]
+    },
+    {
+      "scenarioId": "S25",
+      "queueDay": 5,
+      "label": "malicious",
+      "kind": "spray-success",
+      "eventIds": [
+        "evt-001518",
+        "evt-001519",
+        "evt-001520",
+        "evt-001522",
+        "evt-001523",
+        "evt-001524",
+        "evt-001525",
+        "evt-001526",
+        "evt-001527",
+        "evt-001528"
+      ]
+    },
+    {
+      "scenarioId": "S26",
+      "queueDay": 5,
+      "label": "malicious",
+      "kind": "slow-spray",
+      "eventIds": [
+        "evt-001494",
+        "evt-001496",
+        "evt-001497",
+        "evt-001499"
+      ]
+    },
+    {
+      "scenarioId": "S27",
+      "queueDay": 5,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001536",
+        "evt-001537",
+        "evt-001538"
+      ]
+    },
+    {
+      "scenarioId": "S28",
+      "queueDay": 5,
+      "label": "benign",
+      "kind": "nat-rush",
+      "eventIds": [
+        "evt-001472",
+        "evt-001473",
+        "evt-001474",
+        "evt-001475",
+        "evt-001476",
+        "evt-001477",
+        "evt-001478",
+        "evt-001479",
+        "evt-001480",
+        "evt-001481",
+        "evt-001482",
+        "evt-001483"
+      ]
+    },
+    {
+      "scenarioId": "S29",
+      "queueDay": 5,
+      "label": "benign",
+      "kind": "stale-credential",
+      "eventIds": [
+        "evt-001543",
+        "evt-001544",
+        "evt-001546",
+        "evt-001547",
+        "evt-001548",
+        "evt-001549",
+        "evt-001550",
+        "evt-001552"
+      ]
+    },
+    {
+      "scenarioId": "S30",
+      "queueDay": 6,
+      "label": "malicious",
+      "kind": "brute-nosuccess",
+      "eventIds": [
+        "evt-001628",
+        "evt-001629",
+        "evt-001630",
+        "evt-001631",
+        "evt-001632",
+        "evt-001633",
+        "evt-001634",
+        "evt-001635",
+        "evt-001636",
+        "evt-001638",
+        "evt-001639",
+        "evt-001640",
+        "evt-001641",
+        "evt-001642",
+        "evt-001644",
+        "evt-001645",
+        "evt-001646",
+        "evt-001647",
+        "evt-001648",
+        "evt-001649",
+        "evt-001650",
+        "evt-001651",
+        "evt-001652",
+        "evt-001653"
+      ]
+    },
+    {
+      "scenarioId": "S31",
+      "queueDay": 6,
+      "label": "malicious",
+      "kind": "spray-outside-window",
+      "eventIds": [
+        "evt-001567",
+        "evt-001568",
+        "evt-001569",
+        "evt-001570",
+        "evt-001571"
+      ]
+    },
+    {
+      "scenarioId": "S32",
+      "queueDay": 6,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001605",
+        "evt-001606",
+        "evt-001607",
+        "evt-001608"
+      ]
+    },
+    {
+      "scenarioId": "S33",
+      "queueDay": 6,
+      "label": "benign",
+      "kind": "holiday-return",
+      "eventIds": [
+        "evt-001589",
+        "evt-001591",
+        "evt-001592",
+        "evt-001593",
+        "evt-001594",
+        "evt-001595"
+      ]
+    },
+    {
+      "scenarioId": "S34",
+      "queueDay": 6,
+      "label": "benign",
+      "kind": "service-chronic",
+      "eventIds": [
+        "evt-001666",
+        "evt-001667",
+        "evt-001668",
+        "evt-001669",
+        "evt-001670",
+        "evt-001671",
+        "evt-001672",
+        "evt-001673",
+        "evt-001675"
+      ]
+    },
+    {
+      "scenarioId": "S35",
+      "queueDay": 6,
+      "label": "benign",
+      "kind": "stale-credential",
+      "eventIds": [
+        "evt-001679",
+        "evt-001680",
+        "evt-001681",
+        "evt-001682",
+        "evt-001683",
+        "evt-001684",
+        "evt-001685"
+      ]
+    },
+    {
+      "scenarioId": "S36",
+      "queueDay": 7,
+      "label": "malicious",
+      "kind": "spray-nosuccess",
+      "eventIds": [
+        "evt-001795",
+        "evt-001796",
+        "evt-001797",
+        "evt-001798",
+        "evt-001799",
+        "evt-001800",
+        "evt-001801",
+        "evt-001802"
+      ]
+    },
+    {
+      "scenarioId": "S37",
+      "queueDay": 7,
+      "label": "malicious",
+      "kind": "brute-success",
+      "eventIds": [
+        "evt-001688",
+        "evt-001689",
+        "evt-001690",
+        "evt-001691",
+        "evt-001692",
+        "evt-001693",
+        "evt-001694",
+        "evt-001695",
+        "evt-001696",
+        "evt-001697",
+        "evt-001698",
+        "evt-001699",
+        "evt-001700",
+        "evt-001701",
+        "evt-001702",
+        "evt-001703",
+        "evt-001704",
+        "evt-001705",
+        "evt-001706",
+        "evt-001707",
+        "evt-001708",
+        "evt-001709",
+        "evt-001710",
+        "evt-001711"
+      ]
+    },
+    {
+      "scenarioId": "S38",
+      "queueDay": 7,
+      "label": "benign",
+      "kind": "mistype",
+      "eventIds": [
+        "evt-001738",
+        "evt-001739",
+        "evt-001740",
+        "evt-001743"
+      ]
+    },
+    {
+      "scenarioId": "S39",
+      "queueDay": 7,
+      "label": "benign",
+      "kind": "nat-rush",
+      "eventIds": [
+        "evt-001713",
+        "evt-001714",
+        "evt-001715",
+        "evt-001716",
+        "evt-001717",
+        "evt-001718",
+        "evt-001719",
+        "evt-001720",
+        "evt-001721",
+        "evt-001722",
+        "evt-001723",
+        "evt-001724"
+      ]
+    },
+    {
+      "scenarioId": "S40",
+      "queueDay": 7,
+      "label": "benign",
+      "kind": "forgot-password",
+      "eventIds": [
+        "evt-001788",
+        "evt-001789",
+        "evt-001790",
+        "evt-001791",
+        "evt-001792",
+        "evt-001793",
+        "evt-001794"
+      ]
+    }
+  ]
+}

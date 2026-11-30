@@ -1,0 +1,34 @@
+- generic [active] [ref=f2e1]:
+  - banner [ref=f2e2]:
+    - generic [ref=f2e3]:
+      - generic [ref=f2e13]:
+        - heading "LogSentinel AI" [level=1] [ref=f2e14]
+        - paragraph [ref=f2e15]: Open-source SOC log analyzer & incident responder
+      - generic [ref=f2e16]:
+        - status [ref=f2e17]: Checking engine
+        - generic [ref=f2e19]:
+          - generic [ref=f2e20]: AI provider
+          - combobox "AI provider" [ref=f2e21]:
+            - option "Auto" [selected]
+            - option "Gemini"
+            - option "Groq"
+            - option "Offline MITRE"
+        - button "Custom Rules" [ref=f2e22]
+        - button "API Key" [ref=f2e24]
+  - main [ref=f2e28]:
+    - tablist "Dashboard sections" [ref=f2e29]:
+      - tab "Auth Investigations" [selected] [ref=f2e30]
+      - tab "Threat Overview" [ref=f2e31]
+      - tab "Incident Triage & AI Playbooks" [ref=f2e32]
+      - tab "Model Evaluation" [ref=f2e33]
+      - tab "Scan History & Reports" [ref=f2e34]
+      - tab "Live Stream" [ref=f2e35]
+      - tab "Threat Inspector" [ref=f2e36]
+    - tabpanel "Auth Investigations" [ref=f2e37]:
+      - status [ref=f2e38]: Loading investigations...
+  - contentinfo [ref=f2e39]:
+    - text: LogSentinel AI · Open source ·
+    - link "github.com/skmdshariff143-ai/logsentinel-ai" [ref=f2e40] [cursor=pointer]:
+      - /url: https://github.com/skmdshariff143-ai/logsentinel-ai
+  - button "Open Next.js Dev Tools" [ref=f2e46] [cursor=pointer]
+  - alert [ref=f2e50]

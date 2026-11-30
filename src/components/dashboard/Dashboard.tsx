@@ -19,8 +19,10 @@ import EvalTab from "@/components/eval/EvalTab";
 import HistoryTab from "@/components/history/HistoryTab";
 import LiveStreamTab from "@/components/live/LiveStreamTab";
 import InspectorTab from "@/components/inspector/InspectorTab";
+import InvestigateTab from "@/components/investigate/InvestigateTab";
 
 const TABS = [
+  { id: "auth", label: "Auth Investigations" },
   { id: "overview", label: "Threat Overview" },
   { id: "triage", label: "Incident Triage & AI Playbooks" },
   { id: "eval", label: "Model Evaluation" },
@@ -33,7 +35,7 @@ type TabId = (typeof TABS)[number]["id"];
 export default function Dashboard() {
   const [health, setHealth] = useState<"checking" | "online" | "offline">("checking");
   const [provider, setProvider] = useState<Provider>("auto");
-  const [tab, setTab] = useState<TabId>("overview");
+  const [tab, setTab] = useState<TabId>("auth");
   const [base, setBase] = useState<AnalysisResult | null>(null);
   const [rules, setRules] = useState<CustomRule[]>([]);
   const [loading, setLoading] = useState(false);
@@ -102,9 +104,13 @@ export default function Dashboard() {
     <>
       <Header health={health} provider={provider} onProvider={setProvider} rules={rules} onRules={changeRules} />
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-5">
-        <OnboardingBanner />
-        <InputBar loading={loading} error={error} onText={run} onError={setError} />
-        <KpiRow summary={result?.summary ?? null} />
+        {tab !== "auth" && (
+          <>
+            <OnboardingBanner />
+            <InputBar loading={loading} error={error} onText={run} onError={setError} />
+            <KpiRow summary={result?.summary ?? null} />
+          </>
+        )}
 
         <div role="tablist" aria-label="Dashboard sections" className="scroll-thin flex gap-1 overflow-x-auto border-b border-slate-800">
           {TABS.map((t, i) => (
@@ -130,6 +136,7 @@ export default function Dashboard() {
         </div>
 
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          {tab === "auth" && <InvestigateTab />}
           {tab === "overview" && (result ? <OverviewCharts summary={result.summary} /> : needScan)}
           {tab === "triage" && (result ? <TriageTab events={result.events} onOpen={setSelected} /> : needScan)}
           {tab === "eval" && <EvalTab />}

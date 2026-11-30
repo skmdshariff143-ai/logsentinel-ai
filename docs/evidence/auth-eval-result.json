@@ -1,0 +1,663 @@
+{
+  "metadata": {
+    "seed": 7301,
+    "datasetVersion": 1,
+    "node": "v24.21.0",
+    "date": "2026-11-29T01:14:08.955Z"
+  },
+  "config": {
+    "windowMs": 600000,
+    "userFailureThreshold": 5,
+    "sprayDistinctAccounts": 4,
+    "successLinkMs": 600000,
+    "minHistoryEvents": 20
+  },
+  "dataset": {
+    "events": 1802,
+    "queueIncidents": 28,
+    "historyIncidentsNotScored": 20,
+    "malicious": 16,
+    "benign": 24,
+    "detectedByRules": 13,
+    "missedByRules": [
+      "S14:spray-outside-window",
+      "S21:brute-outside-window",
+      "S31:spray-outside-window"
+    ],
+    "anomalyAssessed": 23
+  },
+  "rulesOnly": {
+    "metrics": {
+      "genuineInTop3": 8,
+      "genuineTotal": 16,
+      "precisionAt3": 0.381,
+      "benignFlaggedScenarios": 13,
+      "benignTotal": 24,
+      "tp": 11,
+      "fp": 13,
+      "fn": 5,
+      "precision": 0.4583,
+      "recall": 0.6875
+    },
+    "perDay": [
+      {
+        "day": 1,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 2,
+        "incidents": 5,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 3
+      },
+      {
+        "day": 3,
+        "incidents": 3,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 4,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 3
+      },
+      {
+        "day": 5,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 2,
+        "genuineTotal": 2
+      },
+      {
+        "day": 6,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 7,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      }
+    ],
+    "falsePositives": [
+      {
+        "incidentId": "inc-05fa361af8b1cd",
+        "scenario": "S05:nat-rush",
+        "label": "High",
+        "points": 90,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: erin signed in from 203.0.113.10, the same source as the failures, 4.73 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)"
+        ]
+      },
+      {
+        "incidentId": "inc-1ca428872a0fea",
+        "scenario": "S28:nat-rush",
+        "label": "High",
+        "points": 90,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: carol signed in from 203.0.113.10, the same source as the failures, 4.83 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)"
+        ]
+      },
+      {
+        "incidentId": "inc-179ef99e51c43e",
+        "scenario": "S39:nat-rush",
+        "label": "High",
+        "points": 90,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: grace signed in from 203.0.113.10, the same source as the failures, 4.88 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)"
+        ]
+      },
+      {
+        "incidentId": "inc-08765f9b2051e9",
+        "scenario": "S17:nat-rush",
+        "label": "High",
+        "points": 85,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: bob signed in from 203.0.113.10, the same source as the failures, 3.57 min before the last of 5 failures",
+          "+5: 5 distinct accounts were targeted, 1 more than the threshold of 4 (5 points each, capped at 10)"
+        ]
+      },
+      {
+        "incidentId": "inc-0630b8560e3a42",
+        "scenario": "S06:forgot-password",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: mona signed in from 192.0.2.25, the same source as the failures, 2.23 min after the last of 6 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-10a929a9b57cd6",
+        "scenario": "S12:service-chronic",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.65 min after the last of 8 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-080d8f953c7f13",
+        "scenario": "S34:service-chronic",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.82 min after the last of 8 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-0f6b4587543ca1",
+        "scenario": "S24:service-chronic",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.97 min after the last of 7 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-0b18d65e1576d8",
+        "scenario": "S11:holiday-return",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: heidi signed in from 192.0.2.22, the same source as the failures, 1.73 min after the last of 6 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-13e2cb891627bd",
+        "scenario": "S18:forgot-password",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: nina signed in from 192.0.2.26, the same source as the failures, 1.93 min after the last of 6 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-1047dd6f7734cd",
+        "scenario": "S40:forgot-password",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: oscar signed in from 192.0.2.27, the same source as the failures, 1.05 min after the last of 6 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-1d2b7b19bcd2ed",
+        "scenario": "S23:holiday-return",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: ivan signed in from 192.0.2.23, the same source as the failures, 1.47 min after the last of 5 failures"
+        ]
+      },
+      {
+        "incidentId": "inc-1fc82d1c49c7dd",
+        "scenario": "S33:holiday-return",
+        "label": "High",
+        "points": 70,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: judy signed in from 192.0.2.24, the same source as the failures, 1.32 min after the last of 5 failures"
+        ]
+      }
+    ],
+    "missed": [
+      {
+        "scenario": "S02:brute-nosuccess",
+        "queueDay": 1,
+        "reason": "incident detected but labeled Low",
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)"
+        ]
+      },
+      {
+        "scenario": "S14:spray-outside-window",
+        "queueDay": 3,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      },
+      {
+        "scenario": "S21:brute-outside-window",
+        "queueDay": 4,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      },
+      {
+        "scenario": "S30:brute-nosuccess",
+        "queueDay": 6,
+        "reason": "incident detected but labeled Low",
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)"
+        ]
+      },
+      {
+        "scenario": "S31:spray-outside-window",
+        "queueDay": 6,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      }
+    ]
+  },
+  "rulesPlusAnomaly": {
+    "metrics": {
+      "genuineInTop3": 7,
+      "genuineTotal": 16,
+      "precisionAt3": 0.3333,
+      "benignFlaggedScenarios": 15,
+      "benignTotal": 24,
+      "tp": 13,
+      "fp": 15,
+      "fn": 3,
+      "precision": 0.4643,
+      "recall": 0.8125
+    },
+    "perDay": [
+      {
+        "day": 1,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 2,
+        "incidents": 5,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 3
+      },
+      {
+        "day": 3,
+        "incidents": 3,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 4,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 3
+      },
+      {
+        "day": 5,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 6,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      },
+      {
+        "day": 7,
+        "incidents": 4,
+        "top3Slots": 3,
+        "genuineInTop3": 1,
+        "genuineTotal": 2
+      }
+    ],
+    "falsePositives": [
+      {
+        "incidentId": "inc-05fa361af8b1cd",
+        "scenario": "S05:nat-rush",
+        "label": "High",
+        "points": 98,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: erin signed in from 203.0.113.10, the same source as the failures, 4.73 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)",
+          "+8: anomaly adjustment from an unusualness index of 77.7 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1ca428872a0fea",
+        "scenario": "S28:nat-rush",
+        "label": "High",
+        "points": 98,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: carol signed in from 203.0.113.10, the same source as the failures, 4.83 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)",
+          "+8: anomaly adjustment from an unusualness index of 77.6 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-179ef99e51c43e",
+        "scenario": "S39:nat-rush",
+        "label": "High",
+        "points": 98,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: grace signed in from 203.0.113.10, the same source as the failures, 4.88 min before the last of 6 failures",
+          "+10: 6 distinct accounts were targeted, 2 more than the threshold of 4 (5 points each, capped at 10)",
+          "+8: anomaly adjustment from an unusualness index of 77.6 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-08765f9b2051e9",
+        "scenario": "S17:nat-rush",
+        "label": "High",
+        "points": 91,
+        "explanation": [
+          "+40: one source failed against many accounts (source-spray)",
+          "+40: a successful login followed the failures: bob signed in from 203.0.113.10, the same source as the failures, 3.57 min before the last of 5 failures",
+          "+5: 5 distinct accounts were targeted, 1 more than the threshold of 4 (5 points each, capped at 10)",
+          "+6: anomaly adjustment from an unusualness index of 71.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-0630b8560e3a42",
+        "scenario": "S06:forgot-password",
+        "label": "High",
+        "points": 81,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: mona signed in from 192.0.2.25, the same source as the failures, 2.23 min after the last of 6 failures",
+          "+11: anomaly adjustment from an unusualness index of 88.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-10a929a9b57cd6",
+        "scenario": "S12:service-chronic",
+        "label": "High",
+        "points": 81,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.65 min after the last of 8 failures",
+          "+11: anomaly adjustment from an unusualness index of 86.2 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-080d8f953c7f13",
+        "scenario": "S34:service-chronic",
+        "label": "High",
+        "points": 81,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.82 min after the last of 8 failures",
+          "+11: anomaly adjustment from an unusualness index of 86.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-0f6b4587543ca1",
+        "scenario": "S24:service-chronic",
+        "label": "High",
+        "points": 80,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: svc-backup signed in from 192.0.2.200, the same source as the failures, 1.97 min after the last of 7 failures",
+          "+10: anomaly adjustment from an unusualness index of 82.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-0b18d65e1576d8",
+        "scenario": "S11:holiday-return",
+        "label": "High",
+        "points": 78,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: heidi signed in from 192.0.2.22, the same source as the failures, 1.73 min after the last of 6 failures",
+          "+8: anomaly adjustment from an unusualness index of 77.6 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-13e2cb891627bd",
+        "scenario": "S18:forgot-password",
+        "label": "High",
+        "points": 78,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: nina signed in from 192.0.2.26, the same source as the failures, 1.93 min after the last of 6 failures",
+          "+8: anomaly adjustment from an unusualness index of 77.7 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1047dd6f7734cd",
+        "scenario": "S40:forgot-password",
+        "label": "High",
+        "points": 78,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: oscar signed in from 192.0.2.27, the same source as the failures, 1.05 min after the last of 6 failures",
+          "+8: anomaly adjustment from an unusualness index of 77.7 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1d2b7b19bcd2ed",
+        "scenario": "S23:holiday-return",
+        "label": "High",
+        "points": 76,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: ivan signed in from 192.0.2.23, the same source as the failures, 1.47 min after the last of 5 failures",
+          "+6: anomaly adjustment from an unusualness index of 71.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1fc82d1c49c7dd",
+        "scenario": "S33:holiday-return",
+        "label": "High",
+        "points": 76,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+40: a successful login followed the failures: judy signed in from 192.0.2.24, the same source as the failures, 1.32 min after the last of 5 failures",
+          "+6: anomaly adjustment from an unusualness index of 71.3 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1bcd31375f3c9e",
+        "scenario": "S29:stale-credential",
+        "label": "Medium",
+        "points": 41,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+11: anomaly adjustment from an unusualness index of 86.5 (50 is neutral, range -15 to +15)"
+        ]
+      },
+      {
+        "incidentId": "inc-1df01312358742",
+        "scenario": "S35:stale-credential",
+        "label": "Medium",
+        "points": 40,
+        "explanation": [
+          "+30: repeated failed logins on one account (user-failures)",
+          "+10: anomaly adjustment from an unusualness index of 82.6 (50 is neutral, range -15 to +15)"
+        ]
+      }
+    ],
+    "missed": [
+      {
+        "scenario": "S14:spray-outside-window",
+        "queueDay": 3,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      },
+      {
+        "scenario": "S21:brute-outside-window",
+        "queueDay": 4,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      },
+      {
+        "scenario": "S31:spray-outside-window",
+        "queueDay": 6,
+        "reason": "no incident: the rules never fired",
+        "explanation": []
+      }
+    ]
+  },
+  "anomalyChanges": [
+    {
+      "incidentId": "inc-14d6ed5cb974c8",
+      "scenario": "S02:brute-nosuccess",
+      "truth": "malicious",
+      "rulesRank": 4,
+      "anomalyRank": 4,
+      "rulesLabel": "Low",
+      "anomalyLabel": "Medium",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-10a929a9b57cd6",
+      "scenario": "S12:service-chronic",
+      "truth": "benign",
+      "rulesRank": 3,
+      "anomalyRank": 2,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-0b18d65e1576d8",
+      "scenario": "S11:holiday-return",
+      "truth": "benign",
+      "rulesRank": 2,
+      "anomalyRank": 3,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-08765f9b2051e9",
+      "scenario": "S17:nat-rush",
+      "truth": "benign",
+      "rulesRank": 2,
+      "anomalyRank": 1,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-13e2cb891627bd",
+      "scenario": "S18:forgot-password",
+      "truth": "benign",
+      "rulesRank": 3,
+      "anomalyRank": 2,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-0e121dc1048f06",
+      "scenario": "S13:spray-success",
+      "truth": "malicious",
+      "rulesRank": 1,
+      "anomalyRank": 3,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-1e14dce99ac16f",
+      "scenario": "S19:brute-success",
+      "truth": "malicious",
+      "rulesRank": 3,
+      "anomalyRank": 1,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-1d2b7b19bcd2ed",
+      "scenario": "S23:holiday-return",
+      "truth": "benign",
+      "rulesRank": 1,
+      "anomalyRank": 3,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-1bcd31375f3c9e",
+      "scenario": "S29:stale-credential",
+      "truth": "benign",
+      "rulesRank": 4,
+      "anomalyRank": 3,
+      "rulesLabel": "Low",
+      "anomalyLabel": "Medium",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-0759c633dc2150",
+      "scenario": "S26:slow-spray",
+      "truth": "malicious",
+      "rulesRank": 3,
+      "anomalyRank": 4,
+      "rulesLabel": "Medium",
+      "anomalyLabel": "Medium",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-080d8f953c7f13",
+      "scenario": "S34:service-chronic",
+      "truth": "benign",
+      "rulesRank": 2,
+      "anomalyRank": 1,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "worse"
+    },
+    {
+      "incidentId": "inc-1fc82d1c49c7dd",
+      "scenario": "S33:holiday-return",
+      "truth": "benign",
+      "rulesRank": 1,
+      "anomalyRank": 2,
+      "rulesLabel": "High",
+      "anomalyLabel": "High",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-10787bfd088ad1",
+      "scenario": "S30:brute-nosuccess",
+      "truth": "malicious",
+      "rulesRank": 3,
+      "anomalyRank": 3,
+      "rulesLabel": "Low",
+      "anomalyLabel": "Medium",
+      "effect": "better"
+    },
+    {
+      "incidentId": "inc-1df01312358742",
+      "scenario": "S35:stale-credential",
+      "truth": "benign",
+      "rulesRank": 4,
+      "anomalyRank": 4,
+      "rulesLabel": "Low",
+      "anomalyLabel": "Medium",
+      "effect": "worse"
+    }
+  ],
+  "verdict": "The anomaly layer changed the metrics (see table); net incident effects: 6 better, 8 worse."
+}

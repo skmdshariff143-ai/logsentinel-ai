@@ -1,0 +1,233 @@
+- generic [active] [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - generic [ref=f1e13]:
+        - heading "LogSentinel AI" [level=1] [ref=f1e14]
+        - paragraph [ref=f1e15]: Open-source SOC log analyzer & incident responder
+      - generic [ref=f1e16]:
+        - status [ref=f1e17]: Engine Online
+        - generic [ref=f1e19]:
+          - generic [ref=f1e20]: AI provider
+          - combobox "AI provider" [ref=f1e21]:
+            - option "Auto" [selected]
+            - option "Gemini"
+            - option "Groq"
+            - option "Offline MITRE"
+        - button "Custom Rules" [ref=f1e22]
+        - button "API Key" [ref=f1e24]
+  - main [ref=f1e28]:
+    - tablist "Dashboard sections" [ref=f1e29]:
+      - tab "Auth Investigations" [selected] [ref=f1e30]
+      - tab "Threat Overview" [ref=f1e31]
+      - tab "Incident Triage & AI Playbooks" [ref=f1e32]
+      - tab "Model Evaluation" [ref=f1e33]
+      - tab "Scan History & Reports" [ref=f1e34]
+      - tab "Live Stream" [ref=f1e35]
+      - tab "Threat Inspector" [ref=f1e36]
+    - tabpanel "Auth Investigations" [ref=f1e37]:
+      - generic [ref=f1e42]:
+        - generic [ref=f1e62]:
+          - paragraph [ref=f1e63]: 468 events stored · 1 incident found. Drag a file here to add more.
+          - button "Load sample investigation" [ref=f1e64]
+          - button "Choose a file (.jsonl)" [ref=f1e65]
+          - button "Clear data" [ref=f1e66]
+        - generic [ref=f1e67]:
+          - 'heading "Import summary: auth-demo.jsonl (sample)" [level=3] [ref=f1e68]'
+          - status [ref=f1e69]:
+            - generic [ref=f1e70]:
+              - generic [ref=f1e71]:
+                - paragraph [ref=f1e72]: Lines read
+                - paragraph [ref=f1e73]: "471"
+              - generic [ref=f1e74]:
+                - paragraph [ref=f1e75]: Accepted (new)
+                - paragraph [ref=f1e76]: "468"
+              - generic [ref=f1e77]:
+                - paragraph [ref=f1e78]: Rejected
+                - paragraph [ref=f1e79]: "1"
+              - generic [ref=f1e80]:
+                - paragraph [ref=f1e81]: Duplicates skipped
+                - paragraph [ref=f1e82]: "2"
+            - list [ref=f1e83]:
+              - listitem [ref=f1e84]: "Warning: 1 event(s) have no valid source IP"
+              - listitem [ref=f1e85]: "Warning: 3 event(s) were out of time order (they were sorted)"
+            - generic [ref=f1e86]:
+              - paragraph [ref=f1e87]: "Rejected lines:"
+              - list [ref=f1e88]:
+                - listitem [ref=f1e89]: "Line 79: invalid JSON"
+        - paragraph [ref=f1e90]: Ranked highest priority first. Select a reason to see the timeline, why it was flagged, and to record your decision. (1 High, 0 Medium, 0 Low)
+        - table [ref=f1e92]:
+          - caption [ref=f1e93]: Incidents ranked by priority, highest first
+          - rowgroup [ref=f1e94]:
+            - row [ref=f1e95]:
+              - columnheader "Rank" [ref=f1e96]
+              - columnheader "Priority" [ref=f1e97]
+              - columnheader "Score" [ref=f1e98]
+              - columnheader "Reason" [ref=f1e99]
+              - columnheader "Account / source" [ref=f1e100]
+              - columnheader "Time (UTC)" [ref=f1e101]
+              - columnheader "Status" [ref=f1e102]
+          - rowgroup [ref=f1e103]:
+            - row [ref=f1e258]:
+              - cell "1" [ref=f1e105]
+              - cell "High" [ref=f1e106]
+              - cell "88" [ref=f1e108]
+              - cell [ref=f1e121]:
+                - button "Password spray from 198.51.100.77 against 7 accounts, followed by a successful login (hide details)" [expanded] [ref=f1e122]:
+                  - text: Password spray from 198.51.100.77 against 7 accounts, followed by a successful login
+                  - generic [ref=f1e111]: (hide details)
+              - cell "bob, carol, dave, +4 more 198.51.100.77" [ref=f1e112]:
+                - text: bob, carol, dave, +4 more
+                - generic [ref=f1e113]: 198.51.100.77
+              - cell "2026-03-16 03:00:10 UTC" [ref=f1e114]
+              - cell "Investigating Called bob; confirming whether the 08:xx login was him. <b>not html</b>" [ref=f1e259]:
+                - text: Investigating
+                - generic [ref=f1e260]: Called bob; confirming whether the 08:xx login was him. <b>not html</b>
+            - row [ref=f1e261]:
+              - cell [ref=f1e262]:
+                - generic [ref=f1e126]:
+                  - generic [ref=f1e127]:
+                    - heading "Why this was flagged" [level=4] [ref=f1e128]
+                    - list [ref=f1e129]:
+                      - listitem [ref=f1e130]:
+                        - paragraph [ref=f1e131]: One source failing against many accounts
+                        - paragraph [ref=f1e132]: 198.51.100.77 failed against 7 distinct accounts within 5.5 min (threshold 4 in 10 min)
+                        - paragraph [ref=f1e133]: "Threshold: 4 distinct accounts within 10 min. Observed: 7. Entity: 198.51.100.77"
+                        - paragraph [ref=f1e134]: "Events: evt-000443, evt-000444, evt-000445, evt-000446, evt-000447, evt-000448, evt-000449"
+                    - list [ref=f1e135]:
+                      - listitem [ref=f1e136]: "Context: no earlier activity from 198.51.100.77 in the imported history"
+                  - generic [ref=f1e137]:
+                    - heading "Timeline" [level=4] [ref=f1e138]
+                    - paragraph [ref=f1e139]: Amber rows are the failures that crossed a threshold. The green row is a successful login linked to them.
+                    - table [ref=f1e141]:
+                      - caption [ref=f1e142]: Events in this incident in time order
+                      - rowgroup [ref=f1e143]:
+                        - row [ref=f1e144]:
+                          - columnheader "Time (UTC)" [ref=f1e145]
+                          - columnheader "User" [ref=f1e146]
+                          - columnheader "Source" [ref=f1e147]
+                          - columnheader "Outcome" [ref=f1e148]
+                          - columnheader "Role" [ref=f1e149]
+                          - columnheader "Event id" [ref=f1e150]
+                      - rowgroup [ref=f1e151]:
+                        - row [ref=f1e152]:
+                          - cell "2026-03-16 03:00:10 UTC" [ref=f1e153]
+                          - cell "bob" [ref=f1e154]
+                          - cell "198.51.100.77" [ref=f1e155]
+                          - cell "Failure" [ref=f1e156]
+                          - cell "Contributing failure" [ref=f1e157]
+                          - cell "evt-000443" [ref=f1e158]
+                        - row [ref=f1e159]:
+                          - cell "2026-03-16 03:01:05 UTC" [ref=f1e160]
+                          - cell "carol" [ref=f1e161]
+                          - cell "198.51.100.77" [ref=f1e162]
+                          - cell "Failure" [ref=f1e163]
+                          - cell "Contributing failure" [ref=f1e164]
+                          - cell "evt-000444" [ref=f1e165]
+                        - row [ref=f1e166]:
+                          - cell "2026-03-16 03:02:00 UTC" [ref=f1e167]
+                          - cell "dave" [ref=f1e168]
+                          - cell "198.51.100.77" [ref=f1e169]
+                          - cell "Failure" [ref=f1e170]
+                          - cell "Contributing failure" [ref=f1e171]
+                          - cell "evt-000445" [ref=f1e172]
+                        - row [ref=f1e173]:
+                          - cell "2026-03-16 03:02:55 UTC" [ref=f1e174]
+                          - cell "erin" [ref=f1e175]
+                          - cell "198.51.100.77" [ref=f1e176]
+                          - cell "Failure" [ref=f1e177]
+                          - cell "Contributing failure" [ref=f1e178]
+                          - cell "evt-000446" [ref=f1e179]
+                        - row [ref=f1e180]:
+                          - cell "2026-03-16 03:03:50 UTC" [ref=f1e181]
+                          - cell "frank" [ref=f1e182]
+                          - cell "198.51.100.77" [ref=f1e183]
+                          - cell "Failure" [ref=f1e184]
+                          - cell "Contributing failure" [ref=f1e185]
+                          - cell "evt-000447" [ref=f1e186]
+                        - row [ref=f1e187]:
+                          - cell "2026-03-16 03:04:45 UTC" [ref=f1e188]
+                          - cell "grace" [ref=f1e189]
+                          - cell "198.51.100.77" [ref=f1e190]
+                          - cell "Failure" [ref=f1e191]
+                          - cell "Contributing failure" [ref=f1e192]
+                          - cell "evt-000448" [ref=f1e193]
+                        - row [ref=f1e194]:
+                          - cell "2026-03-16 03:05:40 UTC" [ref=f1e195]
+                          - cell "heidi" [ref=f1e196]
+                          - cell "198.51.100.77" [ref=f1e197]
+                          - cell "Failure" [ref=f1e198]
+                          - cell "Contributing failure" [ref=f1e199]
+                          - cell "evt-000449" [ref=f1e200]
+                        - row [ref=f1e201]:
+                          - cell "2026-03-16 03:09:40 UTC" [ref=f1e202]
+                          - cell "grace" [ref=f1e203]
+                          - cell "198.51.100.77" [ref=f1e204]
+                          - cell "Success" [ref=f1e205]
+                          - cell "Linked success" [ref=f1e206]
+                          - cell "evt-000450" [ref=f1e207]
+                  - generic [ref=f1e208]:
+                    - heading "Anomaly check" [level=4] [ref=f1e209]
+                    - generic [ref=f1e210]:
+                      - paragraph [ref=f1e211]:
+                        - text: "Unusualness index:"
+                        - generic [ref=f1e212]: 44.6 / 100
+                        - text: (based on 37 earlier events over 10 days)
+                      - list [ref=f1e213]:
+                        - listitem [ref=f1e214]: grace signed in at 03:00 UTC; earlier successful logins centre on 10:00 UTC (7 h away) and 0% of 35 earlier successes were within +/-1 h of this hour
+                      - paragraph [ref=f1e215]: "Score is an unusualness index relative to this entity's earlier activity, not a probability of compromise. Not assessed for insufficient history: 198.51.100.77 (0 events over 0 days)."
+                    - paragraph [ref=f1e216]: The unusualness index compares this activity with earlier activity from the same account or source. It is not the probability of compromise.
+                  - generic [ref=f1e217]:
+                    - heading "Priority breakdown" [level=4] [ref=f1e218]
+                    - generic [ref=f1e219]:
+                      - generic [ref=f1e220]:
+                        - paragraph [ref=f1e221]: Rule points
+                        - paragraph [ref=f1e222]: "90"
+                        - paragraph [ref=f1e223]: from thresholds crossed
+                      - generic [ref=f1e224]:
+                        - paragraph [ref=f1e225]: Unusualness index
+                        - paragraph [ref=f1e226]: 44.6 / 100
+                        - paragraph [ref=f1e227]: 50 is neutral
+                      - generic [ref=f1e228]:
+                        - paragraph [ref=f1e229]: Anomaly adjustment
+                        - paragraph [ref=f1e230]: "-2"
+                        - paragraph [ref=f1e231]: range -15 to +15
+                      - generic [ref=f1e232]:
+                        - paragraph [ref=f1e233]: Final priority score
+                        - paragraph [ref=f1e234]: "88"
+                        - paragraph [ref=f1e235]: High
+                    - paragraph [ref=f1e236]: Final = rule points + anomaly adjustment, kept between 0 and 100 = 90 + -2 = 88
+                    - list [ref=f1e237]:
+                      - listitem [ref=f1e238]: "+40: one source failed against many accounts (source-spray)"
+                      - listitem [ref=f1e239]: "+40: a successful login followed the failures: grace signed in from 198.51.100.77, the same source as the failures, 4 min after the last of 7 failures"
+                      - listitem [ref=f1e240]: "+10: 7 distinct accounts were targeted, 3 more than the threshold of 4 (5 points each, capped at 10)"
+                      - listitem [ref=f1e241]: "-2: anomaly adjustment from an unusualness index of 44.6 (50 is neutral, range -15 to +15)"
+                  - generic [ref=f1e242]:
+                    - heading "Suggested manual check" [level=4] [ref=f1e243]
+                    - paragraph [ref=f1e244]: "Check the successful login for grace from 198.51.100.77: confirm with the user that it was them, review the session activity, and consider resetting credentials if it was not. Misuse of this account is possible, but nothing here proves it."
+                  - generic [ref=f1e245]:
+                    - heading "Your decision" [level=4] [ref=f1e246]
+                    - generic [ref=f1e247]:
+                      - generic [ref=f1e248]:
+                        - generic [ref=f1e249]: Status
+                        - combobox "Status" [ref=f1e250]:
+                          - option "New"
+                          - option "Investigating" [selected]
+                          - option "Closed"
+                      - generic [ref=f1e251]:
+                        - generic [ref=f1e252]: Analyst note (71/2000)
+                        - textbox "Analyst note (71/2000)" [ref=f1e263]:
+                          - /placeholder: What did you check and what did you decide?
+                          - text: Called bob; confirming whether the 08:xx login was him. <b>not html</b>
+                      - generic [ref=f1e254]:
+                        - button "Save decision" [ref=f1e255]
+                        - status [ref=f1e264]: Saved. This decision is stored on this machine.
+        - generic [ref=f1e116]:
+          - heading "Import history" [level=3] [ref=f1e117]
+          - list [ref=f1e118]:
+            - listitem [ref=f1e119]: 2026-11-29 01:33:23 UTC · auth-demo.jsonl (sample) · 468 accepted, 1 rejected, 2 duplicates
+  - contentinfo [ref=f1e39]:
+    - text: LogSentinel AI · Open source ·
+    - link "github.com/skmdshariff143-ai/logsentinel-ai" [ref=f1e40] [cursor=pointer]:
+      - /url: https://github.com/skmdshariff143-ai/logsentinel-ai
+  - button "Open Next.js Dev Tools" [ref=f1e57] [cursor=pointer]
+  - alert [ref=f1e41]

@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "evaluate": "tsx scripts/evaluate.ts"
+    "evaluate": "tsx scripts/evaluate.ts",
+    "gen:auth": "tsx scripts/gen-auth-data.ts",
+    "evaluate:auth": "tsx scripts/evaluate-auth.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
