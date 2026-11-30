@@ -303,7 +303,6 @@ export default function Dashboard() {
     <>
       <Header
         health={health}
-        geminiConfigured={geminiConfigured}
         aiHealth={aiHealth}
         onLoadSample={() => void loadSampleInvestigation()}
         loading={loading}

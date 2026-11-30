@@ -5,6 +5,7 @@ import {
   getGeminiApiKey,
   getGeminiModel,
 } from '../ai/config';
+import { consumeAiBudget } from '../ai/rateLimit';
 import type { InvestigationBrief } from './types';
 import {
   allowedMetricKeys,
@@ -126,6 +127,9 @@ export async function generateInvestigationBrief(evidence: RedactedEvidencePacke
       'No server-side GEMINI_API_KEY configured; generated deterministic local evidence summary.',
     );
   }
+
+  const overBudget = consumeAiBudget();
+  if (overBudget) return buildLocalEvidenceSummary(evidence, `${overBudget}, showing local evidence summary`);
 
   const model = getGeminiModel();
   try {

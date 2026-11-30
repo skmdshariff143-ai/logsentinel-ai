@@ -103,8 +103,8 @@ export default function InvestigationBriefPanel({
           </h3>
           <p className="mt-0.5 text-xs text-slate-400">
             {apiKeyAvailable
-              ? `Sends structured, redacted ${incident.id} evidence to Gemini. Observed facts are computed in code. For AI statements, event IDs are checked against this case and some pattern filters remove counts, other accounts and outcome claims; remaining AI text can still be wrong.`
-              : `No server API key detected — runs the local deterministic summary generator directly from redacted ${incident.id} evidence.`}
+              ? `A Gemini key is configured (reachability not checked). Sends structured, redacted ${incident.id} evidence to Gemini; if the call is unavailable, a local summary is shown. Observed facts are computed in code. For AI statements, event IDs are checked against this case and some pattern filters remove counts, other accounts and outcome claims; remaining AI text can still be wrong.`
+              : `No server Gemini key detected — runs the local deterministic summary generator directly from redacted ${incident.id} evidence.`}
           </p>
         </div>
 

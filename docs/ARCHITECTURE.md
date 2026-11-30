@@ -160,6 +160,6 @@ The anomaly layer is kept for explainability and as a safety net for unknown pat
 
 ## Known gaps
 
-- No authentication. `/api/brief`, `/api/playbook` and note saves are rate limited in memory per server instance; `/api/analyze` is not rate limited.
+- No authentication. `/api/analyze`, `/api/brief`, `/api/playbook` and note saves are rate limited in memory per server instance; see [Request limits](../README.md#request-limits).
 - Detection context (per-IP counts, z-score mean) is per upload only.
 - Benchmark is synthetic, so the numbers in `src/data/eval-metrics.json` are an upper bound on real performance.

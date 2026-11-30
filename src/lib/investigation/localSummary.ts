@@ -125,31 +125,31 @@ export function buildRedactedEvidence(c: InvestigationCase): RedactedEvidencePac
         : `${e.method ?? 'HTTP'} ${e.status ?? ''}`.trim();
     return {
       eventId: e.eventId,
-      timestamp: e.timestamp,
+      timestamp: e.timestamp && e.timestamp.slice(0, 40),
       action: redactSensitiveText(action, 48),
       account: e.username ? redactSensitiveText(e.username, 48) : null,
       target: e.path ? redactSensitiveText(e.path, 120) : null,
-      ruleIds: e.ruleIds.slice(0, 6),
+      ruleIds: e.ruleIds.slice(0, 6).map((id) => id.slice(0, 32)),
       riskScore: e.riskScore,
     };
   });
 
   return {
-    caseId: c.id,
+    caseId: c.id.slice(0, 32),
     title: redactSensitiveText(c.title, 120),
     priority: c.priority,
     riskScore: c.riskScore,
     category: c.category,
     format: c.format,
     sourceIp: redactSensitiveText(c.sourceIp, 64),
-    timeWindowLabel: c.timeWindow.label,
+    timeWindowLabel: c.timeWindow.label.slice(0, 120),
     durationSeconds: c.timeWindow.durationSeconds,
     counts: { ...c.counts },
     affectedAccounts: c.affectedAccounts.slice(0, 15).map((a) => redactSensitiveText(a, 48)),
     rules: c.rules.slice(0, 12).map((r) => ({
-      ruleId: r.ruleId,
+      ruleId: r.ruleId.slice(0, 32),
       description: redactSensitiveText(r.description, 160),
-      threshold: r.threshold,
+      threshold: r.threshold.slice(0, 200),
       observedCount: r.observedCount,
       maxConfidence: r.maxConfidence,
       eventIds: keep(r.eventIds, 20),

@@ -8,6 +8,7 @@ import {
   getGroqApiKey,
   getGroqModel,
 } from '../ai/config';
+import { consumeAiBudget } from '../ai/rateLimit';
 import { redactSensitiveText } from '../investigation/localSummary';
 import { offlinePlaybook, PLACEHOLDER_IP, safeIp } from './offline';
 import type { Playbook, PlaybookInput, PlaybookResponse, Provider } from './types';
@@ -173,7 +174,8 @@ async function callGemini(key: string, model: string, prompt: string): Promise<s
 }
 
 async function callGroq(key: string, model: string, prompt: string): Promise<string | null | undefined> {
-  const client = new Groq({ apiKey: key });
+  // One budget reservation must be at most one billable request, so the SDK's default 2 retries are off.
+  const client = new Groq({ apiKey: key, maxRetries: 0 });
   const res = await withTimeout((signal) =>
     client.chat.completions.create(
       { model, temperature: 0.2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] },
@@ -206,6 +208,11 @@ export async function generatePlaybook(input: PlaybookInput, opts: { provider: P
   const offline = (fallbackReason?: string): PlaybookResponse => ({ playbook: offlinePlaybook(input), engine: 'offline', ...(fallbackReason ? { fallbackReason } : {}) });
   const target = resolveEngine(opts.provider, opts.apiKey);
   if (!('engine' in target)) return offline(target.reason || undefined);
+  // A non-blank caller key always wins in resolveEngine, so the server key is spent only without one.
+  if (!opts.apiKey?.trim()) {
+    const overBudget = consumeAiBudget();
+    if (overBudget) return offline(`${overBudget}, showing offline playbook`);
+  }
   try {
     const prompt = buildPrompt(input);
     const model = target.engine === 'gemini' ? getGeminiModel() : getGroqModel();

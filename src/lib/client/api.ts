@@ -11,8 +11,10 @@ async function errorOf(res: Response): Promise<string> {
     const j = await res.json();
     if (j && typeof j.error === "string") return j.error;
   } catch {
-    /* non-JSON body */
+    /* non-JSON body: the hosting platform or a proxy answered, not the app */
   }
+  if (res.status === 413) return "The request was larger than the hosting platform or server accepts (413).";
+  if (res.status === 429) return "Too many requests (429). Try again later.";
   return `Request failed (${res.status})`;
 }
 
@@ -30,13 +32,13 @@ export async function analyzeText(text: string): Promise<AnalysisResult> {
 export function toPlaybookInput(e: DetectionEvent): PlaybookInput {
   return {
     category: e.category,
-    ip: e.log.ip,
+    ip: e.log.ip && e.log.ip.slice(0, 64),
     severity: e.severity,
     riskScore: e.riskScore,
     path: e.log.path && redactSensitiveText(e.log.path, 300),
     username: e.log.username && redactSensitiveText(e.log.username, 64),
-    ruleIds: e.rule.matches.map((m) => m.ruleId),
-    triggers: e.anomaly.triggers.map((t) => redactSensitiveText(t, 150)),
+    ruleIds: e.rule.matches.slice(0, 10).map((m) => m.ruleId.slice(0, 32)),
+    triggers: e.anomaly.triggers.slice(0, 10).map((t) => redactSensitiveText(t, 150)),
   };
 }
 
@@ -71,12 +73,7 @@ export interface HealthResponse {
   ai?: {
     configuredEngine: "gemini" | "groq" | "offline";
     model: string | null;
-    probeOk: boolean;
-    offlineFallbackActive: boolean;
     statusLabel: string;
-    reason?: string;
-    checkedAt: string;
-    cached: boolean;
   };
 }
 

@@ -472,3 +472,108 @@ test("upload, raw events, history and evaluation fit at 375px", async ({ page })
     await expectNoPageScroll(page);
   }
 });
+
+test("a rejected analysis shows the server's message and keeps the previous investigation", async ({ page }) => {
+  await gotoHydrated(page);
+  await uploadMixed(page);
+  const before = await kpiValues(page);
+  const error = page.getByTestId("input-error");
+  let reply = { status: 429, message: "" };
+  await page.route("**/api/analyze", (route) => route.fulfill({ status: reply.status, json: { error: reply.message } }));
+  const expectKept = async () => {
+    await expect(error).toHaveText(`${reply.message} Your previous results are still shown.`);
+    await expect(page.getByText(`Active dataset: ${NAME}`)).toBeVisible();
+    expect(await kpiValues(page)).toEqual(before);
+  };
+
+  for (const [status, message] of [
+    [429, "Too many log analyses from your network. Wait 30 seconds and try again."],
+    [413, "The upload is too large for the server to accept. Upload a smaller excerpt."],
+  ] as const) {
+    reply = { status, message };
+    await upload(page, `rejected-${status}.log`, sshLine(1, "alice"));
+    await expectKept();
+  }
+
+  reply = { status: 429, message: "The server is receiving too many log analyses right now. Wait 12 seconds and try again." };
+  await page.getByRole("button", { name: "Compare shared Wi-Fi logins" }).first().click();
+  await expectKept();
+});
+
+const platformError = (status: number) => ({ status, contentType: "text/html", body: "<html><body>Platform error</body></html>" });
+const TOO_LARGE = "The request was larger than the hosting platform or server accepts (413).";
+const TOO_MANY = "Too many requests (429). Try again later.";
+
+test("platform 413 and 429 pages keep the open case and its unsaved note", async ({ page }) => {
+  await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", providers: { gemini: true } } }));
+  let status = 413;
+  for (const path of ["brief", "playbook"]) {
+    await page.route(`**/api/${path}`, (route) => route.fulfill(platformError(status)));
+  }
+  await page.route("**/api/analyze", (route) =>
+    route.request().postData()?.includes("rejected") ? route.fulfill(platformError(status)) : route.continue(),
+  );
+  await gotoHydrated(page);
+  await uploadMixed(page);
+  const before = await kpiValues(page);
+  await openTopCase(page);
+  const dialog = dialogOf(page);
+  await noteBox(page).fill("unsaved draft");
+
+  for (const [code, message] of [[413, TOO_LARGE], [429, TOO_MANY]] as const) {
+    status = code;
+    await upload(page, `rejected-${code}.log`, sshLine(1, "rejected"));
+    await expect(page.getByTestId("input-error")).toHaveText(`${message} Your previous results are still shown.`);
+    await expect(noteBox(page)).toHaveValue("unsaved draft");
+    expect(await kpiValues(page)).toEqual(before);
+
+    await dialog.getByRole("button", { name: /^(Generate|Regenerate) Investigation Brief$/ }).click();
+    await expect(dialog.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expect(noteBox(page)).toHaveValue("unsaved draft");
+  }
+  await dialog.getByRole("button", { name: "Generate Local Summary" }).click();
+  await expect(dialog).toContainText("Local evidence summary");
+  await expect(noteBox(page)).toHaveValue("unsaved draft");
+
+  page.once("dialog", (d) => void d.accept());
+  await closeDetail(page);
+  await tab(page, "Raw Events").click();
+  await page.getByTestId("raw-flagged-toggle").check();
+  for (const [code, message] of [[413, TOO_LARGE], [429, TOO_MANY]] as const) {
+    status = code;
+    await page.locator("tbody tr").first().click();
+    await expect(dialog.getByRole("alert")).toContainText(message);
+    await expect(dialog).toContainText("The detection data above is still valid.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(page.getByTestId("raw-flagged-toggle")).toBeChecked();
+});
+
+test.describe("with the server AI budget exhausted", () => {
+  test.use({ baseURL: "http://localhost:3131" });
+
+  test("the real server falls back to local output and says why", async ({ page }) => {
+    await gotoHydrated(page);
+    const status = page.locator("header").getByRole("status");
+    await expect(status).toHaveText("local engine ready · Gemini key configured (reachability not checked)");
+    await uploadMixed(page);
+    await openTopCase(page);
+    const dialog = dialogOf(page);
+    const briefReply = page.waitForResponse("**/api/brief");
+    await dialog.getByRole("button", { name: "Generate Investigation Brief" }).click();
+    expect((await (await briefReply).json()).mode).toBe("local");
+    await expect(dialog).toContainText("Local evidence summary");
+    await expect(dialog).toContainText("AI request budget reached for this server (0 per day), showing local evidence summary");
+
+    page.once("dialog", (d) => void d.accept());
+    await closeDetail(page);
+    await tab(page, "Raw Events").click();
+    await page.getByTestId("raw-flagged-toggle").check();
+    await page.locator("tbody tr").first().click();
+    await expect(dialog).toContainText("Engine: Offline MITRE Playbook");
+    await expect(dialog.getByRole("status").filter({ hasText: "AI request budget reached" })).toHaveText(
+      "AI request budget reached for this server (0 per day), showing offline playbook",
+    );
+  });
+});

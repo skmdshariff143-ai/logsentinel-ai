@@ -3,7 +3,8 @@
 Two features can send log-derived data to a model provider. **No live provider call was exercised**: provider behaviour
 below comes from reading the code and from tests that mock the SDKs.
 
-This page covers these two paths only, not log analysis, storage or the health check.
+This page covers these two paths only, not log analysis or storage. `/api/health` sends nothing to a provider: it
+reports which keys are configured, not whether a provider is reachable.
 
 ## Paths
 
@@ -16,13 +17,15 @@ This page covers these two paths only, not log analysis, storage or the health c
 | Credentials | `GEMINI_API_KEY` (server only). | `GEMINI_API_KEY` or `GROQ_API_KEY` (server only). The route also accepts an `x-llm-api-key` header, see below. |
 | Model | `GEMINI_MODEL`, default `gemini-4-hydrogen`. | Same for Gemini; `GROQ_MODEL`, default `llama-3.3-70b-versatile`. Auto order: header key, Gemini env key, Groq env key, offline. |
 | Timeout | 14 s | 12 s |
-| Rate limit | 10 requests per minute per client IP, in memory per server instance. | Same, counted separately. Offline requests count too. |
+| Rate limit and body cap | 10 requests per 60 s per client IP, in memory per server instance. Body cap 262,144 bytes. | 10 per 60 s, counted separately; offline requests count too. Body cap 32,768 bytes. |
+| Server-key budget | Shared by both routes: 30 provider calls per 60 s and 200 per rolling 24 h (`AI_MINUTE_LIMIT`, `AI_DAILY_LIMIT`; `0` blocks all server-key calls), in memory per server instance. One reservation allows at most one HTTP request. | Same shared budget. A caller-supplied key does not consume it and never falls back to a server key. |
 | No key | Local summary with a reason. | Offline template. |
 | Timeout, provider error, invalid reply | Local summary with a reason. | Offline template with a reason. |
 | Over the rate limit | HTTP 429; the panel shows the error and offers a local summary. | HTTP 429; the drawer shows the server's message and Retry. |
+| Budget used up | HTTP 200 local summary with the reason "AI request budget reached ..."; no provider call. | HTTP 200 offline playbook with the same kind of reason; no provider call. |
 
-The client IP for rate limiting comes from `x-forwarded-for` or `x-real-ip`, which a caller can spoof unless a trusted
-proxy sets them.
+How the limits count, which client address they use and what they do not cap are described in the
+[README](../README.md#request-limits).
 
 ## Redaction and its limits
 

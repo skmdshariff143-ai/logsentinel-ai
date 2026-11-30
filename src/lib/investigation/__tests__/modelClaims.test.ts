@@ -13,6 +13,7 @@ vi.mock('@google/genai', () => ({
 }));
 
 import InvestigationBriefPanel from '@/components/investigation/InvestigationBriefPanel';
+import { resetAllRateLimiters } from '@/lib/ai/rateLimit';
 import { analyzeLogs } from '@/lib/detection';
 import { buildLocalEvidenceSummary, buildRedactedEvidence, generateInvestigationBrief } from '../brief';
 import { buildInvestigations } from '../builder';
@@ -47,6 +48,7 @@ async function expectRejected(statement: string, citations: string[], packet = s
 
 describe('model statements are checked against the evidence packet', () => {
   beforeEach(() => {
+    resetAllRateLimiters();
     generateContentMock.mockReset();
     vi.stubEnv('GEMINI_API_KEY', 'server-side-test-key');
   });
@@ -150,6 +152,7 @@ describe('model statements are checked against the evidence packet', () => {
 
 describe('model text cannot carry counts, outcome claims or look-alike IPs', () => {
   beforeEach(() => {
+    resetAllRateLimiters();
     generateContentMock.mockReset();
     vi.stubEnv('GEMINI_API_KEY', 'server-side-test-key');
   });

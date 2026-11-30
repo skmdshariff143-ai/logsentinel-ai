@@ -173,19 +173,21 @@ Measured by `npm run evaluate:incidents` on 11 synthetic scenarios (C1 to C10, i
 
 The scenarios are few and written by the same author as the detector. Method and per-case results: [docs/evidence/incident-eval-notes.md](docs/evidence/incident-eval-notes.md).
 
-## Observed results (2026-11-30, this Windows machine)
+## Observed results (2026-12-01, this Windows machine)
 
-- `npm test`: vitest, 42 files, 472 tests passed.
+- `npm test`: vitest, 47 files, 559 tests passed.
 - `npm run lint`: eslint clean.
 - `npx tsc --noEmit`: clean.
 - `npm run build`: succeeded.
-- `npm run test:e2e`: Playwright, 20 of 20 passed in Edge.
+- `npm run test:e2e`: Playwright, 23 of 23 passed in Edge. It also starts a second local server with a fake key and a zero AI budget, so no provider is called.
 
 ## Limitations
 
 - All sample and evaluation data is synthetic.
 - Claim checks on AI text are word and pattern filters and do not verify meaning. A false statement worded in a way the filter does not know can pass, and some harmless sentences (for example ones containing a number) are dropped.
-- `/api/brief` and `/api/playbook` have no authentication or daily cap. If a provider key is configured on a public deployment, anyone can spend it within a per-instance, per-IP limit of 10 requests a minute. `/api/analyze` has size and line limits but no rate limit, and checks size after reading the request body.
+- `/api/analyze`, `/api/brief` and `/api/playbook` have no authentication. [Request limits](#request-limits) are held in memory per server instance, so on Vercel they are best-effort: a platform firewall rate-limit rule is the real global control and a provider-side spending cap is the real spend control. They count requests; they do not cap tokens or cost, and no output-token maximum is set on provider calls.
+- The shared limits can be used against other visitors: several busy clients can fill the global `/api/analyze` limit, and one client can use up the 200-call AI budget for up to 24 hours, after which everyone on that instance gets local summaries.
+- `PUT /api/investigations` checks its size only after reading the whole body. The three capped routes have no limit on requests in progress and no body read deadline.
 - `/api/playbook` still accepts a caller-supplied `x-llm-api-key` header, although no screen sets one.
 - Parsed log lines are kept unredacted in browser storage (active session and scan history). No security headers (CSP, frame, nosniff) are set. GitHub Actions are pinned by version tag, not commit SHA.
 - The import status counts a long line that was cut and then skipped as "partly analysed". An export made while a save is still in flight, or after a reload that followed a failed save, shows that attempt's time as "Last updated". A Gemini brief still loading when its dialog closes is discarded without notice. A file with `CR CR LF` line endings counts each pair as an extra blank line.
@@ -205,7 +207,7 @@ The scenarios are few and written by the same author as the detector. Method and
 - Legacy shared notes (from before workspaces) are claimed by the first browser that saves.
 - Saved briefs from earlier versions are flagged, not rewritten.
 - When the syslog month drops by six or more (December to January), the parser moves to the next year. If lines across New Year arrive shuffled, a late December line can be given the following year and a link can be missed.
-- The save rate limit (60 per minute per IP) trusts the `x-forwarded-for` header, so it is best-effort unless a proxy such as Vercel sets that header. The workspace cap (`MAX_WORKSPACES`, default 500) counts files on disk only, so on a read-only host it does not limit the in-memory fallback.
+- Per-IP limits trust proxy headers (see [Request limits](#request-limits)). Each limiter remembers at most 2,000 addresses, so a client that invents many can push others out. The workspace cap (`MAX_WORKSPACES`, default 500) counts files on disk only, so on a read-only host it does not limit the in-memory fallback.
 - A note that hit a save conflict is kept only until the page reloads; after a reload the newer server copy wins.
 - A slow or hung first save holds later saves in the queue until the browser gives up (no request timeout).
 - When more than 50 failures fall inside the window, only the 50 most recent event IDs are kept as citations; the count stays exact.
@@ -261,7 +263,7 @@ npm run build
 npx tsc --noEmit
 ```
 
-The end-to-end tests use Playwright with the installed Microsoft Edge (`channel: "msedge"`), so no browser is downloaded. The command builds the app, then starts `next start -p 3130`. Edge must be installed and port 3130 must be free.
+The end-to-end tests use Playwright with the installed Microsoft Edge (`channel: "msedge"`), so no browser is downloaded. The command builds the app and starts it on port 3130 with blank provider keys, then starts a second copy on port 3131 with a fake key and `AI_DAILY_LIMIT=0` to test the exhausted-budget screens. Edge must be installed and both ports must be free.
 
 ```powershell
 npm run test:e2e
@@ -295,6 +297,42 @@ The app works with no environment variables, using the **Local evidence summary*
 2. Set `GEMINI_API_KEY=<your-key>` (and optionally `GEMINI_MODEL=gemini-4-hydrogen`).
 3. Restart `npm run dev`. The key stays strictly on the server and is never exposed to the browser.
 
+## Request limits
+
+These count **requests**, not tokens or money. No limit here caps what a provider charges: set a spending cap with the provider.
+
+| Limit | Value | Scope | Over the limit |
+|---|---|---|---|
+| `/api/analyze` per client IP | 60 per 60 s | one server instance | 429 with `Retry-After`; body not read |
+| `/api/analyze` all clients | 300 per 60 s | one server instance | same |
+| `/api/brief`, `/api/playbook` per client IP | 10 per 60 s on each route | one server instance | 429 |
+| `PUT /api/investigations` per client IP | 60 per 60 s | one server instance | 429 |
+| Server-key AI calls, brief and playbook together | 30 per 60 s and 200 per 24 h | one server instance | 200 response with the local summary or offline playbook and the reason "AI request budget reached ..." |
+
+How they count:
+
+- **Sliding windows**, not clock minutes or calendar days. A slot frees exactly 60 s (or 24 h for the daily budget) after the request that used it.
+- **In memory.** A restart or a new instance starts from zero. With several instances (to be expected on Vercel) each has its own counters, so the combined totals can be several times these numbers.
+- **Simultaneous requests** are counted one at a time: each check and record happens with no pause in between, so a burst cannot slip past a limit within one instance.
+- **A request rejected by a rate limit uses no slot** and does not extend the window. A request that passes the rate limit and is then rejected as too large (413) or invalid (400) **has used** its per-IP slot (and, for `/api/analyze`, a global slot). It makes no provider call and uses no AI budget.
+- **AI budget:** one reservation is taken just before each server-key call and allows at most one HTTP request (Groq retries are off and the Gemini SDK is given no retry options; both are checked with mocked SDKs). A call that fails or times out still counts. `AI_MINUTE_LIMIT` and `AI_DAILY_LIMIT` change the numbers; `0` makes no server-key call at all; an invalid value means the default. Offline and no-key requests do not count. A playbook request with the caller's own `x-llm-api-key` uses only that key (it never falls back to the server key) and does not count.
+- **`/api/health` makes no provider call.** It reports which keys are configured and that the local engine is ready. It does not check that a provider is reachable or that a key works.
+- **One IP cannot take all 300 analyze slots**, because it stops at 60; it takes at least five addresses. Everyone behind one shared network address (a classroom, an office) shares one allowance of 60.
+
+**Which address counts.** On Vercel (`VERCEL` set) the app reads `x-vercel-forwarded-for`, then `x-real-ip`, then `x-forwarded-for`. [Vercel's documentation](https://vercel.com/docs/headers/request-headers) says it overwrites forwarded-address headers; this has not been tested on a deployment. Elsewhere it reads `x-real-ip`, then the first value of `x-forwarded-for`. **When self-hosting, a client can choose its own identity unless your proxy overwrites `X-Real-IP`** (appending to `X-Forwarded-For` is not enough, because the first value is the client's). Without that, the per-IP limits can be bypassed, and only the global analyze limit and the AI budget remain.
+
+**Upload sizes** are three different measurements:
+
+| What | Limit | Checked by |
+|---|---|---|
+| File on disk | 2,097,152 bytes (2 MiB) | the browser, before reading the file |
+| Text | 2,000,000 characters (UTF-16 units) and 20,000 lines | the browser and the server |
+| `/api/analyze` request body | 12,001,024 bytes of the JSON body as the app reads it | the server, from `Content-Length` and again while reading |
+
+The body cap is `6 × 2,000,000 + 1,024`. JSON needs at most 6 bytes for one character (a `\uXXXX` escape), so any text within the character limit fits. Tests send exactly 2,000,000 characters as quote-heavy, multi-byte, ASCII-escaped and control-character text, plus bodies at the cap and over it. `/api/brief` is capped at 262,144 bytes and `/api/playbook` at 32,768 bytes; tests build the largest requests the current interface can produce, with every field at its maximum length, and check that they stay under 175,000 and 14,000 bytes.
+
+**Vercel** has its own request body limit, 4.5 MB by default according to [its limits page](https://vercel.com/docs/functions/limitations) (read 2026-12-01), and answers 413 `FUNCTION_PAYLOAD_TOO_LARGE` before the app runs. So on Vercel, a body over the platform limit is refused even though it is under the app's analyze cap. Ordinary log text encodes to much less than that; a file full of control characters might not. For a 413 or 429 that carries no app error message, the browser shows its own plain message and keeps the open investigation. None of this has been tested on a Vercel deployment.
+
 ## Security safeguards
 
 - **Server-side API key**: `/api/brief` reads `process.env.GEMINI_API_KEY` only on the server and never logs or returns secrets.
@@ -302,3 +340,4 @@ The app works with no environment variables, using the **Local evidence summary*
 - **Statement checks**: AI brief statements that cite unknown event IDs or fail another pattern check are dropped. If nothing passes, the local summary is shown. Meaning is not verified.
 - **Independent verdicts**: Detection priority and analyst status/disposition are never altered by LLM output.
 - **Input validation & safe exports**: `/api/analyze`, `/api/brief`, `/api/playbook`, and `/api/investigations` validate payload types and bounds; CSV cells neutralize formula prefixes; containment commands are strictly allowlisted.
+- **Request limits and body caps**: see [Request limits](#request-limits).

@@ -1,3 +1,4 @@
+import { readCappedBody } from '@/lib/http/readCappedBody';
 import { briefRateLimiter, rateLimitResponse } from '@/lib/ai/rateLimit';
 import { isEventId } from '@/lib/investigation/eventId';
 import { generateInvestigationBrief, redactSensitiveText, type RedactedEvidencePacket } from '@/lib/investigation/brief';
@@ -149,6 +150,11 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
   };
 }
 
+// Largest packet the UI can build (buildRedactedEvidence bounds every string and list): about 26,600 UTF-16 units of
+// strings at <= 6 JSON bytes each (\uXXXX) = 160 KB, plus about 15 KB of keys and numbers. Measured through the real
+// builder (body-caps.test.ts): worst case 171,031 bytes (multibyte 91,363; real 20,000-line case 13,537). 256 KiB leaves over 25% headroom.
+export const MAX_BRIEF_BODY_BYTES = 256 * 1024;
+
 export async function POST(request: Request): Promise<Response> {
   const rl = briefRateLimiter.check(request);
   if (!rl.allowed) {
@@ -157,7 +163,11 @@ export async function POST(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
+    const raw = await readCappedBody(request, MAX_BRIEF_BODY_BYTES);
+    if (raw === null) {
+      return Response.json({ error: 'The evidence packet is too large for the server to accept.' }, { status: 413 });
+    }
+    body = JSON.parse(raw);
   } catch {
     return Response.json({ error: 'Request body must be valid JSON' }, { status: 400 });
   }
