@@ -54,6 +54,26 @@ export interface HistoricalBaseline {
   note: string;
 }
 
+export type LoginLinkStatus = 'linked' | 'uncertain' | 'not-linked';
+
+/** Relationship between one accepted SSH login and earlier failures from the same source. */
+export interface LoginLink {
+  status: LoginLinkStatus;
+  account: string | null;
+  sourceIp: string;
+  /** Linked: failures inside the window. Not linked / uncertain: the failures the explanation refers to. */
+  failureEventIds: string[];
+  failureCount: number;
+  successEventId: string;
+  firstFailureAt: string | null;
+  successAt: string | null;
+  /** Seconds from the first in-window failure (linked) or most recent failure (outside window) to the success. */
+  elapsedSeconds: number | null;
+  windowSeconds: number;
+  /** Plain-English statement of exactly what was seen; the single wording shown on every surface. */
+  observed: string;
+}
+
 export interface InvestigationCounts {
   totalEvents: number;
   loginAttempts: number;
@@ -97,6 +117,9 @@ export interface InvestigationCase {
   eventIds: string[];
   failureEventIds: string[];
   successAfterFailureEventIds: string[];
+  loginLinks: LoginLink[];
+  /** Set when SSH-003 (source-level) fired but no same-account sequence was established. */
+  legacyAssociation: string | null;
   datasetSource: string;
   isSynthetic: boolean;
 }
@@ -120,6 +143,8 @@ export interface InvestigationBrief {
   model?: string;
   generatedAt: string;
   fallbackReason?: string;
+  /** Present when the brief was built from account-and-window login links; absent on briefs saved by earlier versions. */
+  linkBasis?: 'account-window';
   observedFacts: BriefObservation[];
   possibleInterpretation: BriefObservation[];
   missingEvidence: string[];

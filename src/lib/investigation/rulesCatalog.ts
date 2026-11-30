@@ -1,7 +1,7 @@
 const RULE_THRESHOLDS: Record<string, string> = {
   'SSH-001': '>= 5 failed SSH logins in 60s OR >= 10 total failures (> 2x accepted) from one IP',
   'SSH-002': '>= 4 distinct SSH usernames failed from one IP',
-  'SSH-003': 'Successful SSH login (Accepted) after brute-force or stuffing threshold crossed',
+  'SSH-003': 'Accepted SSH login from a source that had already crossed the SSH-001 or SSH-002 failed-login threshold (source-level; same-account check is separate)',
   'SCAN-001': 'Known vulnerability scanner signature in HTTP User-Agent',
   'SCAN-002': '>= 5 failed (4xx/5xx) HTTP requests to sensitive paths from one IP',
   'SQLI-001': 'Signature match: UNION SELECT SQL injection payload',

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FolderSearch, LoaderCircle, Upload } from "lucide-react";
+import { FolderSearch, LoaderCircle, Upload, Wifi } from "lucide-react";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -25,6 +25,7 @@ export default function InputBar({
   onText,
   onError,
   onLoadSample,
+  onCompareSharedWifi,
 }: {
   loading: boolean;
   error: string | null;
@@ -33,6 +34,7 @@ export default function InputBar({
   onText: (text: string, source: string, isSynthetic?: boolean) => void;
   onError: (msg: string) => void;
   onLoadSample: () => void;
+  onCompareSharedWifi: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -80,6 +82,16 @@ export default function InputBar({
           >
             <FolderSearch size={16} aria-hidden="true" />
             Load sample investigation
+          </button>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onCompareSharedWifi}
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-sky-500/60 bg-sky-500/10 px-3.5 py-2.5 text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-500/20 disabled:opacity-50"
+          >
+            <Wifi size={15} aria-hidden="true" />
+            Compare shared Wi-Fi logins
           </button>
 
           <button

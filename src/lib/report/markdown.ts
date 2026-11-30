@@ -1,5 +1,8 @@
 import { formatReadableTimestamp } from '@/lib/investigation/builder';
+import { loginLinkSentences, uncertainLinkGaps } from '@/lib/investigation/loginLinks';
 import type { AnalystRecord, InvestigationBrief, InvestigationCase } from '@/lib/investigation/types';
+
+const MAX_MISSING_SHOWN = 5;
 
 function mdEscape(s: string): string {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
@@ -52,7 +55,7 @@ export function investigationToMarkdown(
   lines.push(`- **Failed attempts:** ${incident.counts.failures}${incident.failureEventIds.length ? ` (${incident.failureEventIds.join(', ')})` : ''}`);
   lines.push(`- **Successful attempts:** ${incident.counts.successes}`);
   lines.push(
-    `- **Successful logins after failure:** ${incident.counts.successAfterFailure}${
+    `- **Linked logins after repeated failures (same account and source, inside the window):** ${incident.counts.successAfterFailure}${
       incident.successAfterFailureEventIds.length ? ` (${incident.successAfterFailureEventIds.join(', ')})` : ''
     }`,
   );
@@ -60,6 +63,14 @@ export function investigationToMarkdown(
   lines.push(`- **Distinct sources involved:** ${incident.counts.distinctSources}`);
   lines.push(`- **Flagged threat events:** ${incident.counts.threatEvents}`);
   lines.push('');
+
+  if (incident.loginLinks.length > 0 || incident.legacyAssociation) {
+    lines.push('### Why these events are linked');
+    lines.push('');
+    for (const sentence of loginLinkSentences(incident.loginLinks, 10)) lines.push(`- ${mdEscape(sentence)}`);
+    if (incident.legacyAssociation) lines.push(`- ${mdEscape(incident.legacyAssociation)}`);
+    lines.push('');
+  }
 
   lines.push('## 3. Detection Engine Findings');
   lines.push('');
@@ -117,8 +128,17 @@ export function investigationToMarkdown(
     lines.push('');
 
     lines.push('### Missing Evidence');
-    for (const m of brief.missingEvidence) {
-      lines.push(`- ${m}`);
+    // The brief's own reasons are always kept; only per-login gaps are capped, and the omitted ones
+    // stay inspectable through their event IDs.
+    const norm = (m: string) => mdEscape(m).replace(/\s+/g, ' ').trim();
+    const briefReasons = [...new Set(brief.missingEvidence.map(norm))];
+    const linkGaps = [...new Set(uncertainLinkGaps(incident.loginLinks).map(norm))].filter((g) => !briefReasons.includes(g));
+    for (const m of [...linkGaps.slice(0, MAX_MISSING_SHOWN), ...briefReasons]) lines.push(`- ${m}`);
+    if (linkGaps.length > MAX_MISSING_SHOWN) {
+      const omitted = linkGaps.slice(MAX_MISSING_SHOWN);
+      const omittedIds = [...new Set(omitted.flatMap((m) => m.match(/EVT-\d+/g) ?? []))];
+      const inspect = omittedIds.length ? `; inspect ${omittedIds.join(', ')} in the timeline` : '';
+      lines.push(`- +${omitted.length} more login${omitted.length === 1 ? '' : 's'} with missing evidence not shown${inspect}`);
     }
     lines.push('');
 

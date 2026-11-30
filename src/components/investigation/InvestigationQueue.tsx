@@ -44,7 +44,7 @@ export default function InvestigationQueue({
       <Empty>
         <p className="text-base font-semibold text-slate-100">No investigation loaded yet</p>
         <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-400">
-          Load the synthetic sample investigation to see a ranked incident queue with a compromised brute-force sequence, credential stuffing, and a plausible benign office NAT comparison window—or upload your own Apache/SSH log file.
+          Load the synthetic sample investigation to see a ranked incident queue with a login linked to repeated same-account failures, failures spread across many accounts, and a benign office NAT comparison window—or upload your own Apache/SSH log file.
         </p>
         <div className="mt-4">
           <button
@@ -198,7 +198,7 @@ export default function InvestigationQueue({
           <h3 id="incident-queue-heading" className="text-sm font-semibold text-slate-200">
             Ranked Incident Queue ({incidents.length})
           </h3>
-          <span className="text-xs text-slate-400">Ordered by risk score, priority, and post-failure compromise</span>
+          <span className="text-xs text-slate-400">Ordered by risk score, priority, and linked login after failures</span>
         </div>
 
         {incidents.length === 0 ? (

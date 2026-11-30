@@ -37,6 +37,8 @@ describe('investigationToMarkdown', () => {
     expect(md).toContain(top.timeWindow.label);
     expect(md).toContain('SSH-001');
     expect(md).toContain('SSH-003');
+    expect(md).toContain('### Why these events are linked');
+    expect(md).toContain(top.loginLinks[0].observed);
     expect(md).toContain('Local evidence summary');
     expect(md).toContain('Investigating');
     expect(md).toContain('Needs further review');

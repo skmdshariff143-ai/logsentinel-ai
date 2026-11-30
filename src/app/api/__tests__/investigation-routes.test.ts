@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { briefRateLimiter } from '@/lib/ai/rateLimit';
 import { analyzeLogs } from '@/lib/detection';
@@ -16,6 +16,22 @@ vi.mock('next/server', () => ({
 }));
 
 const sampleLog = readFileSync(join(process.cwd(), 'public', 'samples', 'sample-investigation.log'), 'utf8');
+
+function workspaceCookie(res: Response): string {
+  const header = res.headers.get('set-cookie') ?? '';
+  const match = /ls_workspace=[^;]+/.exec(header);
+  expect(match).not.toBeNull();
+  expect(header.toLowerCase()).toContain('httponly');
+  return match![0];
+}
+
+function putReq(record: unknown, cookie?: string): Request {
+  return new Request('http://localhost/api/investigations', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify({ record }),
+  });
+}
 
 describe('/api/brief and /api/investigations routes', () => {
   let tmpDir: string;
@@ -114,12 +130,13 @@ describe('/api/brief and /api/investigations routes', () => {
     expect(putRes.status).toBe(200);
     const putJson = await putRes.json();
     expect(putJson.persistedToDisk).toBe(true);
+    const cookie = workspaceCookie(putRes);
 
     // Simulate re-importing the exact same sample log and reading persisted records back
     const reImport = buildInvestigations(analyzeLogs(sampleLog, { referenceYear: 2026 }), {
       datasetSource: 'sample-investigation.log',
     });
-    const getRes = await invGet();
+    const getRes = await invGet(new Request('http://localhost/api/investigations', { headers: { cookie } }));
     expect(getRes.status).toBe(200);
     const { records } = await getRes.json();
 
@@ -143,5 +160,66 @@ describe('/api/brief and /api/investigations routes', () => {
       records,
     );
     expect(merged[topKey].note).toBe('Checked SSH logs; awaiting host owner confirmation.');
+  });
+
+  it('isolates notes between two independent workspaces', async () => {
+    const a = await invPut(putReq({ caseKey: 'case-1', status: 'New', disposition: 'Unreviewed', note: 'A private note' }));
+    const cookieA = workspaceCookie(a);
+    const b = await invPut(putReq({ caseKey: 'case-1', status: 'New', disposition: 'Unreviewed', note: 'B note' }));
+    const cookieB = workspaceCookie(b);
+    expect(cookieA).not.toBe(cookieB);
+
+    const readB = await (await invGet(new Request('http://localhost/api/investigations', { headers: { cookie: cookieB } }))).json();
+    expect(readB.records['case-1'].note).toBe('B note');
+    const readA = await (await invGet(new Request('http://localhost/api/investigations', { headers: { cookie: cookieA } }))).json();
+    expect(readA.records['case-1'].note).toBe('A private note');
+    const anon = await (await invGet(new Request('http://localhost/api/investigations'))).json();
+    expect(anon.records).toEqual({});
+  });
+
+  it('lets the first workspace claim notes from the legacy shared file, and only once', async () => {
+    writeFileSync(
+      join(tmpDir, 'investigations.json'),
+      JSON.stringify({
+        'case-old': { caseKey: 'case-old', status: 'Investigating', disposition: 'Needs further review', note: 'legacy note', updatedAt: '2026-11-01T00:00:00.000Z' },
+      }),
+    );
+    const first = await invPut(putReq({ caseKey: 'case-new', note: 'fresh', updatedAt: '2026-11-28T10:00:00.000Z' }));
+    const read = await (await invGet(new Request('http://localhost/api/investigations', { headers: { cookie: workspaceCookie(first) } }))).json();
+    expect(read.records['case-old'].note).toBe('legacy note');
+    expect(read.records['case-new'].note).toBe('fresh');
+
+    const second = await invPut(putReq({ caseKey: 'case-new', note: 'other user', updatedAt: '2026-11-28T10:00:00.000Z' }));
+    const other = await (await invGet(new Request('http://localhost/api/investigations', { headers: { cookie: workspaceCookie(second) } }))).json();
+    expect(other.records['case-old']).toBeUndefined();
+  });
+
+  it('rejects malformed case keys, oversized notes and oversized bodies', async () => {
+    const badKey = await invPut(putReq({ caseKey: '../etc/passwd', note: '' }));
+    expect(badKey.status).toBe(400);
+    const bigNote = await invPut(putReq({ caseKey: 'case-1', note: 'n'.repeat(4001) }));
+    expect(bigNote.status).toBe(413);
+    const bigBody = await invPut(putReq({ caseKey: 'case-1', note: '', pad: 'p'.repeat(70_000) }));
+    expect(bigBody.status).toBe(413);
+  });
+
+  it('reports a stale write without replacing the newer note', async () => {
+    const first = await invPut(putReq({ caseKey: 'case-1', note: 'newer', updatedAt: '2026-11-28T10:00:02.000Z' }));
+    const cookie = workspaceCookie(first);
+    const late = await invPut(putReq({ caseKey: 'case-1', note: 'older', updatedAt: '2026-11-28T10:00:01.000Z' }, cookie));
+    const body = await late.json();
+    expect(body.stale).toBe(true);
+    expect(body.record.note).toBe('newer');
+  });
+
+  it('keeps notes browser-only when server storage is disabled', async () => {
+    vi.stubEnv('INVESTIGATION_STORAGE', 'browser');
+    const res = await invPut(putReq({ caseKey: 'case-1', note: 'local only' }));
+    const body = await res.json();
+    expect(body.persistedToDisk).toBe(false);
+    expect(body.disabled).toBe(true);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    const get = await (await invGet(new Request('http://localhost/api/investigations'))).json();
+    expect(get).toEqual({ records: {}, enabled: false });
   });
 });

@@ -1,0 +1,281 @@
+{
+  "referenceYear": 2026,
+  "note": "Written from the intent of each scenario in scripts/incident-fixtures.ts, not produced by running the detector. Failure ids are scored only for expected \"linked\" relationships.",
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Same account and source: repeated failures then success inside the window",
+      "logFile": "C1.log",
+      "scenario": "alice fails 5 times in 8 seconds, then logs in 30 seconds after the first failure.",
+      "relationships": [
+        {
+          "account": "alice",
+          "sourceIp": "203.0.113.10",
+          "failureLineNos": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "successLineNo": 6,
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Shared IP (two students behind one Wi-Fi/NAT): failures for one account, success for another",
+      "logFile": "C2.log",
+      "scenario": "alice mistypes her password 5 times; five minutes later a different student, bob, logs in correctly from the same public IP.",
+      "relationships": [
+        {
+          "account": "bob",
+          "sourceIp": "198.51.100.20",
+          "failureLineNos": [],
+          "successLineNo": 6,
+          "expected": "not-linked",
+          "expectedFailureEventIds": [],
+          "expectedSuccessEventId": "EVT-0006"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Same account and source, success outside the window",
+      "logFile": "C3.log",
+      "scenario": "carol fails 5 times, then logs in 30 minutes later (window is 15 minutes).",
+      "relationships": [
+        {
+          "account": "carol",
+          "sourceIp": "203.0.113.30",
+          "failureLineNos": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "successLineNo": 6,
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006"
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Out-of-order lines with valid timestamps",
+      "logFile": "C4.log",
+      "scenario": "The file lists lines out of order (e.g. a forwarder flushed late): the success line appears third but every failure is timestamped before it.",
+      "relationships": [
+        {
+          "account": "dave",
+          "sourceIp": "203.0.113.40",
+          "failureLineNos": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "successLineNo": 3,
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0004",
+            "EVT-0005",
+            "EVT-0006"
+          ],
+          "expectedSuccessEventId": "EVT-0003"
+        }
+      ]
+    },
+    {
+      "id": "C5a",
+      "title": "Missing timestamp on the failures",
+      "logFile": "C5a.log",
+      "scenario": "erin has 3 failed attempts whose timestamps are unreadable, then an accepted login; ordering cannot be established.",
+      "relationships": [
+        {
+          "account": "erin",
+          "sourceIp": "198.51.100.50",
+          "failureLineNos": [
+            1,
+            2,
+            3
+          ],
+          "successLineNo": 4,
+          "expected": "uncertain",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003"
+          ],
+          "expectedSuccessEventId": "EVT-0004"
+        }
+      ]
+    },
+    {
+      "id": "C5b",
+      "title": "Missing account name on the failures",
+      "logFile": "C5b.log",
+      "scenario": "Three \"Invalid user\" lines carry an empty username, then frank logs in from the same IP; the failures may or may not be his.",
+      "relationships": [
+        {
+          "account": "frank",
+          "sourceIp": "198.51.100.51",
+          "failureLineNos": [
+            1,
+            2,
+            3
+          ],
+          "successLineNo": 4,
+          "expected": "uncertain",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003"
+          ],
+          "expectedSuccessEventId": "EVT-0004"
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Multi-account failure burst with no success",
+      "logFile": "C6.log",
+      "scenario": "One IP tries six common usernames in 15 seconds and never gets in. No login to link, but it must still surface for review.",
+      "relationships": [],
+      "reviewIncident": {
+        "sourceIp": "192.0.2.60",
+        "expectedRuleIds": [
+          "SSH-002"
+        ]
+      }
+    },
+    {
+      "id": "C7",
+      "title": "Success exactly at the window edge",
+      "logFile": "C7.log",
+      "scenario": "gina fails 5 times in 4 seconds and logs in exactly 15:00 after the first failure. The window is \"at most 15 minutes\", so the edge is inside.",
+      "relationships": [
+        {
+          "account": "gina",
+          "sourceIp": "203.0.113.70",
+          "failureLineNos": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "successLineNo": 6,
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006"
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Single failure then success",
+      "logFile": "C8.log",
+      "scenario": "hank mistypes once and succeeds ten seconds later: an ordinary typo, not repeated failures.",
+      "relationships": [
+        {
+          "account": "hank",
+          "sourceIp": "203.0.113.80",
+          "failureLineNos": [
+            1
+          ],
+          "successLineNo": 2,
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001"
+          ],
+          "expectedSuccessEventId": "EVT-0002"
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Two sources hitting one account",
+      "logFile": "C9.log",
+      "scenario": "Two IPs each fail 5 times against grace in the same minute; only the second IP then logs in. The login relates to the second IP failures only.",
+      "relationships": [
+        {
+          "account": "grace",
+          "sourceIp": "192.0.2.92",
+          "failureLineNos": [
+            2,
+            4,
+            6,
+            8,
+            10
+          ],
+          "successLineNo": 11,
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0002",
+            "EVT-0004",
+            "EVT-0006",
+            "EVT-0008",
+            "EVT-0010"
+          ],
+          "expectedSuccessEventId": "EVT-0011"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Success just beyond the window edge",
+      "logFile": "C10.log",
+      "scenario": "ivan fails 5 times in 4 seconds and logs in 15:05 after the first failure, so every failure is older than 15 minutes.",
+      "relationships": [
+        {
+          "account": "ivan",
+          "sourceIp": "203.0.113.100",
+          "failureLineNos": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "successLineNo": 6,
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006"
+        }
+      ]
+    }
+  ]
+}

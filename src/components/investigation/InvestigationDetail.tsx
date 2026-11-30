@@ -1,44 +1,69 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Download, FileText, GitCompare, Save, X } from "lucide-react";
-import { SEV } from "@/lib/client/theme";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, FileText, GitCompare, Save, X } from "lucide-react";
+import { EVENT_REF_BUTTON, SEV } from "@/lib/client/theme";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
+import { sortLoginLinks } from "@/lib/investigation/loginLinks";
 import type {
   AnalystRecord,
   InvestigationBrief,
   InvestigationCase,
   InvestigationDisposition,
   InvestigationStatus,
+  LoginLinkStatus,
 } from "@/lib/investigation/types";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
 import InvestigationBriefPanel from "./InvestigationBriefPanel";
-import StatusDispositionControls from "./StatusDispositionControls";
+import StatusDispositionControls, { type SaveIndicatorState } from "./StatusDispositionControls";
+
+const HIGHLIGHT_MS = 2500;
+const LINK_STATUS_LABEL: Record<LoginLinkStatus, string> = {
+  linked: "Linked",
+  uncertain: "Uncertain",
+  "not-linked": "Not linked",
+};
+const LINK_STATUS_CLASS: Record<LoginLinkStatus, string> = {
+  linked: "border-rose-500/40 bg-rose-500/10 text-rose-200",
+  uncertain: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+  "not-linked": "border-slate-600 bg-slate-800 text-slate-300",
+};
+const MAX_LINKS_SHOWN = 6;
+const MAX_REFS_SHOWN = 8;
 
 export default function InvestigationDetail({
   incident,
   record,
   apiKeyAvailable = false,
   onSaveRecord,
+  saveState = "idle",
+  onRetrySave,
+  conflictAt,
   onCompare,
   onClose,
+  initialEventId,
 }: {
   incident: InvestigationCase;
   record: AnalystRecord | null;
   apiKeyAvailable?: boolean;
   onSaveRecord: (next: AnalystRecord) => Promise<void>;
-  onCompare: (caseKey: string) => void;
+  saveState?: SaveIndicatorState;
+  onRetrySave?: () => void;
+  conflictAt?: string;
+  onCompare?: (caseKey: string) => void;
   onClose: () => void;
+  /** Row to scroll to, focus and highlight right after the dialog opens. */
+  initialEventId?: string;
 }) {
   const [status, setStatus] = useState<InvestigationStatus>(record?.status ?? "New");
   const [disposition, setDisposition] = useState<InvestigationDisposition>(record?.disposition ?? "Unreviewed");
   const [note, setNote] = useState<string>(record?.note ?? "");
   const [saving, setSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [brief, setBrief] = useState<InvestigationBrief | null>(record?.brief ?? null);
-  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
+  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(initialEventId ?? null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     closeBtn.current?.focus();
@@ -49,6 +74,13 @@ export default function InvestigationDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  useEffect(
+    () => () => {
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    },
+    [],
+  );
+
   const normalizedDisposition = disposition.trim() || "Unreviewed";
   const dirty =
     status !== (record?.status ?? "New") ||
@@ -57,7 +89,6 @@ export default function InvestigationDetail({
 
   const handleSave = async () => {
     setSaving(true);
-    setSaveMessage(null);
     try {
       const next: AnalystRecord = {
         caseKey: incident.caseKey,
@@ -69,7 +100,6 @@ export default function InvestigationDetail({
       };
       setDisposition(normalizedDisposition);
       await onSaveRecord(next);
-      setSaveMessage(`Saved at ${formatReadableTimestamp(next.updatedAt)}`);
     } finally {
       setSaving(false);
     }
@@ -102,13 +132,24 @@ export default function InvestigationDetail({
     downloadBlob(fileName, md, "text/markdown;charset=utf-8");
   };
 
+  const flashRow = useCallback((eventId: string) => {
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightedEventId(null), HIGHLIGHT_MS);
+    const el = document.getElementById(`evt-row-${eventId}`);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }, []);
+
   const jumpToEvent = (eventId: string) => {
     setHighlightedEventId(eventId);
-    const el = document.getElementById(`timeline-row-${eventId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    flashRow(eventId);
   };
+
+  useEffect(() => {
+    if (initialEventId) flashRow(initialEventId);
+  }, [initialEventId, flashRow]);
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/70" onClick={onClose}>
@@ -163,14 +204,16 @@ export default function InvestigationDetail({
             <Download size={14} aria-hidden="true" />
             Export Markdown (.md)
           </button>
-          <button
-            type="button"
-            onClick={() => onCompare(incident.caseKey)}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:border-sky-500 hover:bg-slate-800"
-          >
-            <GitCompare size={14} aria-hidden="true" />
-            Compare with another case
-          </button>
+          {onCompare && (
+            <button
+              type="button"
+              onClick={() => onCompare(incident.caseKey)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:border-sky-500 hover:bg-slate-800"
+            >
+              <GitCompare size={14} aria-hidden="true" />
+              Compare with another case
+            </button>
+          )}
         </div>
 
         {/* Key metrics strip */}
@@ -187,9 +230,9 @@ export default function InvestigationDetail({
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-400">Failures / post-failure logins</dt>
+            <dt className="text-xs text-slate-400">Failures / linked logins</dt>
             <dd className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-100">
-              {incident.counts.failures} failed · {incident.counts.successAfterFailure} after
+              {incident.counts.failures} failed · {incident.counts.successAfterFailure} linked
             </dd>
           </div>
           <div>
@@ -211,12 +254,7 @@ export default function InvestigationDetail({
                 Stored independently of engine priority and AI brief text. Preserved across refresh, restart, and file re-import.
               </p>
             </div>
-            {saveMessage ? (
-              <span role="status" className="inline-flex items-center gap-1 text-xs text-emerald-400">
-                <Check size={13} aria-hidden="true" />
-                {saveMessage}
-              </span>
-            ) : record?.updatedAt ? (
+            {record?.updatedAt ? (
               <span className="text-xs text-slate-500">Last saved: {formatReadableTimestamp(record.updatedAt)}</span>
             ) : null}
           </div>
@@ -227,6 +265,9 @@ export default function InvestigationDetail({
             onStatusChange={setStatus}
             onDispositionChange={setDisposition}
             disabled={saving}
+            saveState={saving ? "saving" : saveState}
+            onRetrySave={onRetrySave}
+            conflictAt={conflictAt}
           />
 
           <label className="mt-3 block text-xs text-slate-300">
@@ -235,6 +276,7 @@ export default function InvestigationDetail({
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              maxLength={4000}
               placeholder="Document verification steps, owner contact, or rationale for disposition..."
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
             />
@@ -255,6 +297,84 @@ export default function InvestigationDetail({
             </button>
           </div>
         </section>
+
+        {/* Why these events are linked */}
+        {(incident.loginLinks.length > 0 || incident.legacyAssociation) && (
+          <section aria-labelledby="login-links-heading" className="mt-6 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+            <h3 id="login-links-heading" className="text-sm font-semibold text-slate-100">
+              Why these events are linked
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              A login is linked only when earlier failures name the same account, come from the same source, and fall inside the time window.
+            </p>
+            {incident.legacyAssociation && (
+              <p role="note" className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                {incident.legacyAssociation}
+              </p>
+            )}
+            <ul className="mt-3 space-y-3">
+              {sortLoginLinks(incident.loginLinks)
+                .slice(0, MAX_LINKS_SHOWN)
+                .map((link) => (
+                  <li key={link.successEventId} className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className={`rounded-full border px-2 py-0.5 font-semibold ${LINK_STATUS_CLASS[link.status]}`}>
+                        {LINK_STATUS_LABEL[link.status]}
+                      </span>
+                      <span className="text-slate-300">
+                        Account <span className="font-mono text-slate-100">{link.account ?? "unknown"}</span> from{" "}
+                        <span className="font-mono text-slate-100">{link.sourceIp}</span>
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-200">{link.observed}</p>
+                    <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                      <div>
+                        <dt className="text-slate-500">Elapsed</dt>
+                        <dd className="font-mono text-slate-200">{link.elapsedSeconds === null ? "n/a" : `${link.elapsedSeconds}s`}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Window</dt>
+                        <dd className="font-mono text-slate-200">{link.windowSeconds}s</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Failures cited</dt>
+                        <dd className="font-mono text-slate-200">{link.failureCount}</dd>
+                      </div>
+                    </dl>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-slate-500">Failures:</span>
+                      {link.failureEventIds.slice(0, MAX_REFS_SHOWN).map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => jumpToEvent(id)}
+                          aria-label={`Show failed attempt ${id} in the event timeline`}
+                          className={EVENT_REF_BUTTON}
+                        >
+                          {id}
+                        </button>
+                      ))}
+                      {link.failureCount > MAX_REFS_SHOWN && (
+                        <span className="text-slate-500">+{link.failureCount - MAX_REFS_SHOWN} more</span>
+                      )}
+                      <span className="ml-2 text-slate-500">Login:</span>
+                      <button
+                        type="button"
+                        onClick={() => jumpToEvent(link.successEventId)}
+                        aria-label={`Show accepted login ${link.successEventId} in the event timeline`}
+                        className={EVENT_REF_BUTTON}
+                      >
+                        {link.successEventId}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+            {incident.loginLinks.length > MAX_LINKS_SHOWN && (
+              <p className="mt-2 text-xs text-slate-500">+{incident.loginLinks.length - MAX_LINKS_SHOWN} more relationships; all are included in the Markdown export.</p>
+            )}
+          </section>
+        )}
 
         {/* Deterministic Detection Evidence */}
         <section aria-labelledby="detection-evidence-heading" className="mt-6 space-y-4">
@@ -296,7 +416,7 @@ export default function InvestigationDetail({
                           key={id}
                           type="button"
                           onClick={() => jumpToEvent(id)}
-                          className="font-mono text-sky-400 underline-offset-2 hover:underline"
+                          className={EVENT_REF_BUTTON}
                         >
                           {id}
                         </button>
@@ -332,6 +452,12 @@ export default function InvestigationDetail({
             </p>
           </div>
         </section>
+
+        {brief && !brief.linkBasis && incident.loginLinks.length > 0 && (
+          <p role="note" className="mt-6 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            This brief was saved by an earlier version that linked logins by source IP only. Regenerate it to use the account-and-window check above.
+          </p>
+        )}
 
         {/* Optional Gemini Investigation Brief / Local Summary Generator */}
         <InvestigationBriefPanel
@@ -374,10 +500,11 @@ export default function InvestigationDetail({
                   return (
                     <tr
                       key={ev.eventId}
-                      id={`timeline-row-${ev.eventId}`}
+                      id={`evt-row-${ev.eventId}`}
+                      tabIndex={-1}
                       className={
                         isHighlighted
-                          ? "bg-sky-500/20"
+                          ? "bg-sky-500/20 outline outline-2 outline-sky-400"
                           : ev.isThreat
                             ? "bg-rose-500/5"
                             : ""

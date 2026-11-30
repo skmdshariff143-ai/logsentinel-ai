@@ -135,7 +135,10 @@ export const playbookRateLimiter = createRateLimiter({
   windowMs: AI_RATE_LIMIT_WINDOW_MS,
 });
 
+export const investigationWriteLimiter = createRateLimiter({ limit: 60, windowMs: 60_000 });
+
 export function resetAllRateLimiters(): void {
+  investigationWriteLimiter.reset();
   briefRateLimiter.reset();
   playbookRateLimiter.reset();
 }

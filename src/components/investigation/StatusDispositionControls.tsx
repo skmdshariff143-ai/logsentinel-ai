@@ -8,6 +8,7 @@ import {
   type InvestigationDisposition,
   type InvestigationStatus,
 } from "@/lib/investigation/types";
+import type { SaveState } from "@/lib/storage/investigations";
 
 const STATUS_META: Record<InvestigationStatus, { description: string; tone: string }> = {
   New: {
@@ -216,23 +217,81 @@ export function DispositionInput({
   );
 }
 
+export type SaveIndicatorState = SaveState | "saving" | "idle";
+
+const SAVE_COPY: Record<Exclude<SaveIndicatorState, "idle">, { text: string; tone: string }> = {
+  saving: { text: "Saving...", tone: "text-slate-400" },
+  saved: { text: "Saved on server", tone: "text-emerald-400" },
+  "browser-only": {
+    text: "Saved in this browser only (server storage unavailable or disabled)",
+    tone: "text-amber-300",
+  },
+  failed: { text: "Not saved. Your text is kept here.", tone: "text-red-400" },
+  conflict: { text: "Not saved: a newer version of this note exists. Your text is kept here.", tone: "text-red-400" },
+};
+
+export function SaveStatusIndicator({
+  state,
+  onRetry,
+  conflictAt,
+}: {
+  state: SaveIndicatorState;
+  onRetry?: () => void;
+  conflictAt?: string;
+}) {
+  const copy = state === "idle" ? null : SAVE_COPY[state];
+  const text =
+    copy && state === "conflict" && conflictAt
+      ? `Not saved: a newer version of this note exists (saved ${new Date(conflictAt).toLocaleTimeString()}). Your text is kept here.`
+      : copy?.text;
+  return (
+    <div role="status" aria-live="polite" className="min-h-4 text-xs">
+      {copy && (
+        <span className={`inline-flex items-center gap-2 ${copy.tone}`}>
+          {text}
+          {(state === "failed" || state === "conflict") && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
+            >
+              Retry save
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function StatusDispositionControls({
   status,
   disposition,
   onStatusChange,
   onDispositionChange,
   disabled = false,
+  saveState = "idle",
+  onRetrySave,
+  conflictAt,
 }: {
   status: InvestigationStatus;
   disposition: InvestigationDisposition;
   onStatusChange: (next: InvestigationStatus) => void;
   onDispositionChange: (next: InvestigationDisposition) => void;
   disabled?: boolean;
+  saveState?: SaveIndicatorState;
+  onRetrySave?: () => void;
+  conflictAt?: string;
 }) {
   return (
-    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <StatusDropdown value={status} onChange={onStatusChange} disabled={disabled} />
-      <DispositionInput value={disposition} onChange={onDispositionChange} disabled={disabled} />
+    <div className="mt-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <StatusDropdown value={status} onChange={onStatusChange} disabled={disabled} />
+        <DispositionInput value={disposition} onChange={onDispositionChange} disabled={disabled} />
+      </div>
+      <div className="mt-2">
+        <SaveStatusIndicator state={saveState} onRetry={onRetrySave} conflictAt={conflictAt} />
+      </div>
     </div>
   );
 }

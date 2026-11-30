@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Cpu, LoaderCircle, Sparkles } from "lucide-react";
 import { fetchInvestigationBrief } from "@/lib/client/api";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
+import { isEventId } from "@/lib/investigation/eventId";
 import { generateLocalInvestigationSummary } from "@/lib/investigation/localSummary";
 import type { InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
 
@@ -68,7 +69,7 @@ export default function InvestigationBriefPanel({
     return (
       <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
         {citations.map((c) =>
-          /^EVT-\d{4}$/.test(c) ? (
+          isEventId(c) ? (
             <button
               key={c}
               type="button"

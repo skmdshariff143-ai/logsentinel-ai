@@ -1,0 +1,395 @@
+{
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Same account and source: repeated failures then success inside the window",
+      "rows": [
+        {
+          "account": "alice",
+          "sourceIp": "203.0.113.10",
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006",
+          "observed": {
+            "status": "linked",
+            "failureEventIds": [
+              "EVT-0001",
+              "EVT-0002",
+              "EVT-0003",
+              "EVT-0004",
+              "EVT-0005"
+            ],
+            "successEventId": "EVT-0006",
+            "text": "Linked: 5 failed attempts for alice from 203.0.113.10 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:08 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:30 UTC (EVT-0006), 30s after the first failure and 22s after the last failure, inside the 900s window."
+          },
+          "outcome": "TP",
+          "old": {
+            "status": "linked",
+            "outcome": "TP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C2",
+      "title": "Shared IP (two students behind one Wi-Fi/NAT): failures for one account, success for another",
+      "rows": [
+        {
+          "account": "bob",
+          "sourceIp": "198.51.100.20",
+          "expected": "not-linked",
+          "expectedFailureEventIds": [],
+          "expectedSuccessEventId": "EVT-0006",
+          "observed": {
+            "status": "not-linked",
+            "failureEventIds": [
+              "EVT-0001",
+              "EVT-0002",
+              "EVT-0003",
+              "EVT-0004",
+              "EVT-0005"
+            ],
+            "successEventId": "EVT-0006",
+            "text": "Not linked: different accounts. Failed attempts from 198.51.100.20 were for alice (5 attempts); login EVT-0006 is for bob; the last of them, for alice, came 292s before the login."
+          },
+          "outcome": "correct-non-link",
+          "old": {
+            "status": "linked",
+            "outcome": "FP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C3",
+      "title": "Same account and source, success outside the window",
+      "rows": [
+        {
+          "account": "carol",
+          "sourceIp": "203.0.113.30",
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006",
+          "observed": {
+            "status": "not-linked",
+            "failureEventIds": [
+              "EVT-0005"
+            ],
+            "successEventId": "EVT-0006",
+            "text": "Not linked: the most recent failed attempt for carol from 203.0.113.30 (EVT-0005) was 1792s before login EVT-0006, outside the 900s window."
+          },
+          "outcome": "correct-non-link",
+          "old": {
+            "status": "linked",
+            "outcome": "FP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C4",
+      "title": "Out-of-order lines with valid timestamps",
+      "rows": [
+        {
+          "account": "dave",
+          "sourceIp": "203.0.113.40",
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0004",
+            "EVT-0005",
+            "EVT-0006"
+          ],
+          "expectedSuccessEventId": "EVT-0003",
+          "observed": {
+            "status": "linked",
+            "failureEventIds": [
+              "EVT-0004",
+              "EVT-0002",
+              "EVT-0005",
+              "EVT-0001",
+              "EVT-0006"
+            ],
+            "successEventId": "EVT-0003",
+            "text": "Linked: 5 failed attempts for dave from 203.0.113.40 (EVT-0004, EVT-0002, EVT-0005, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:20 UTC (EVT-0003), 20s after the first failure and 16s after the last failure, inside the 900s window."
+          },
+          "outcome": "TP",
+          "old": {
+            "status": "not-linked",
+            "outcome": "FN"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C5a",
+      "title": "Missing timestamp on the failures",
+      "rows": [
+        {
+          "account": "erin",
+          "sourceIp": "198.51.100.50",
+          "expected": "uncertain",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003"
+          ],
+          "expectedSuccessEventId": "EVT-0004",
+          "observed": {
+            "status": "uncertain",
+            "failureEventIds": [
+              "EVT-0001",
+              "EVT-0002",
+              "EVT-0003"
+            ],
+            "successEventId": "EVT-0004",
+            "text": "Uncertain: EVT-0001, EVT-0002, EVT-0003 have no parseable timestamp (3 failed attempts for erin from 198.51.100.50), so they cannot be placed before login EVT-0004; only 0 timed failures fall inside the 900s window."
+          },
+          "outcome": "correct-uncertain",
+          "old": {
+            "status": "not-linked",
+            "outcome": "status-mismatch"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C5b",
+      "title": "Missing account name on the failures",
+      "rows": [
+        {
+          "account": "frank",
+          "sourceIp": "198.51.100.51",
+          "expected": "uncertain",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003"
+          ],
+          "expectedSuccessEventId": "EVT-0004",
+          "observed": {
+            "status": "uncertain",
+            "failureEventIds": [
+              "EVT-0001",
+              "EVT-0002",
+              "EVT-0003"
+            ],
+            "successEventId": "EVT-0004",
+            "text": "Uncertain: 3 failed attempts from 198.51.100.51 have no username (EVT-0001, EVT-0002, EVT-0003), so they cannot be tied to frank for login EVT-0004."
+          },
+          "outcome": "correct-uncertain",
+          "old": {
+            "status": "not-linked",
+            "outcome": "status-mismatch"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C6",
+      "title": "Multi-account failure burst with no success",
+      "rows": [],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": [],
+      "review": {
+        "sourceIp": "192.0.2.60",
+        "expectedRuleIds": [
+          "SSH-002"
+        ],
+        "incidentRaised": true,
+        "observedRuleIds": [
+          "SSH-002"
+        ],
+        "linkedLogins": 0,
+        "passed": true
+      }
+    },
+    {
+      "id": "C7",
+      "title": "Success exactly at the window edge",
+      "rows": [
+        {
+          "account": "gina",
+          "sourceIp": "203.0.113.70",
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006",
+          "observed": {
+            "status": "linked",
+            "failureEventIds": [
+              "EVT-0001",
+              "EVT-0002",
+              "EVT-0003",
+              "EVT-0004",
+              "EVT-0005"
+            ],
+            "successEventId": "EVT-0006",
+            "text": "Linked: 5 failed attempts for gina from 203.0.113.70 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:15:00 UTC (EVT-0006), 900s after the first failure and 896s after the last failure, inside the 900s window."
+          },
+          "outcome": "TP",
+          "old": {
+            "status": "linked",
+            "outcome": "TP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C8",
+      "title": "Single failure then success",
+      "rows": [
+        {
+          "account": "hank",
+          "sourceIp": "203.0.113.80",
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001"
+          ],
+          "expectedSuccessEventId": "EVT-0002",
+          "observed": {
+            "status": "not-linked",
+            "failureEventIds": [
+              "EVT-0001"
+            ],
+            "successEventId": "EVT-0002",
+            "text": "Not linked: only 1 failed attempt for hank from 203.0.113.80 (EVT-0001) fell inside the 900s window before login EVT-0002; 2 are required."
+          },
+          "outcome": "correct-non-link",
+          "old": {
+            "status": "not-linked",
+            "outcome": "correct-non-link"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C9",
+      "title": "Two sources hitting one account",
+      "rows": [
+        {
+          "account": "grace",
+          "sourceIp": "192.0.2.92",
+          "expected": "linked",
+          "expectedFailureEventIds": [
+            "EVT-0002",
+            "EVT-0004",
+            "EVT-0006",
+            "EVT-0008",
+            "EVT-0010"
+          ],
+          "expectedSuccessEventId": "EVT-0011",
+          "observed": {
+            "status": "linked",
+            "failureEventIds": [
+              "EVT-0002",
+              "EVT-0004",
+              "EVT-0006",
+              "EVT-0008",
+              "EVT-0010"
+            ],
+            "successEventId": "EVT-0011",
+            "text": "Linked: 5 failed attempts for grace from 192.0.2.92 (EVT-0002, EVT-0004, EVT-0006, +2 more) between 2026-03-14 10:00:02 UTC and 2026-03-14 10:00:18 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:40 UTC (EVT-0011), 38s after the first failure and 22s after the last failure, inside the 900s window."
+          },
+          "outcome": "TP",
+          "old": {
+            "status": "linked",
+            "outcome": "TP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    },
+    {
+      "id": "C10",
+      "title": "Success just beyond the window edge",
+      "rows": [
+        {
+          "account": "ivan",
+          "sourceIp": "203.0.113.100",
+          "expected": "not-linked",
+          "expectedFailureEventIds": [
+            "EVT-0001",
+            "EVT-0002",
+            "EVT-0003",
+            "EVT-0004",
+            "EVT-0005"
+          ],
+          "expectedSuccessEventId": "EVT-0006",
+          "observed": {
+            "status": "not-linked",
+            "failureEventIds": [
+              "EVT-0005"
+            ],
+            "successEventId": "EVT-0006",
+            "text": "Not linked: the most recent failed attempt for ivan from 203.0.113.100 (EVT-0005) was 901s before login EVT-0006, outside the 900s window."
+          },
+          "outcome": "correct-non-link",
+          "old": {
+            "status": "linked",
+            "outcome": "FP"
+          }
+        }
+      ],
+      "unexpectedLinked": [],
+      "oldUnexpectedLinked": []
+    }
+  ],
+  "totals": {
+    "new": {
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "correctNonLink": 4,
+      "correctUncertain": 2,
+      "statusMismatch": 0
+    },
+    "old": {
+      "TP": 3,
+      "FP": 3,
+      "FN": 1,
+      "correctNonLink": 1,
+      "correctUncertain": 0,
+      "statusMismatch": 2
+    }
+  },
+  "review": {
+    "checked": 1,
+    "passed": 1
+  }
+}

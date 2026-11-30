@@ -1,0 +1,4 @@
+Xxx 14 10:00:00 srv sshd[2001]: Failed password for erin from 198.51.100.50 port 40001 ssh2
+Xxx 14 10:00:00 srv sshd[2002]: Failed password for erin from 198.51.100.50 port 40002 ssh2
+Xxx 14 10:00:00 srv sshd[2003]: Failed password for erin from 198.51.100.50 port 40003 ssh2
+Mar 14 10:00:30 srv sshd[2004]: Accepted password for erin from 198.51.100.50 port 40004 ssh2

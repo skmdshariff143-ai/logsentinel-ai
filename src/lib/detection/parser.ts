@@ -94,13 +94,27 @@ export function parseLine(raw: string, id: number, lineNo: number, referenceYear
 // shortcut: lines are cut at 8k chars to bound regex work; raise if real logs are longer
 const MAX_LINE = 8000;
 
+// A syslog month that jumps back by at least this many months (Dec -> Jan) means the log crossed New Year
+const YEAR_ROLLOVER_MONTHS = 6;
+
 export function parseLogs(text: string, referenceYear: number = new Date().getFullYear()): ParsedLog[] {
   const out: ParsedLog[] = [];
   const lines = text.split('\n');
+  let year = referenceYear;
+  let prevMonth = -1;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i].replace(/\r$/, '').slice(0, MAX_LINE);
     if (!raw.trim()) continue;
-    out.push(parseLine(raw, out.length, i + 1, referenceYear));
+    let parsed = parseLine(raw, out.length, i + 1, year);
+    if (parsed.format === 'ssh' && parsed.timestamp) {
+      const month = Number(parsed.timestamp.slice(5, 7)) - 1;
+      if (prevMonth - month >= YEAR_ROLLOVER_MONTHS) {
+        year += 1;
+        parsed = parseLine(raw, out.length, i + 1, year);
+      }
+      prevMonth = month;
+    }
+    out.push(parsed);
   }
   return out;
 }

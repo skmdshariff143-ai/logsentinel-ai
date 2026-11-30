@@ -1,4 +1,5 @@
 import { formatDuration, formatReadableTimestamp } from './builder';
+import { linkedLogins, loginLinkSentences, sortLoginLinks } from './loginLinks';
 import type { InvestigationCase } from './types';
 
 export interface ComparisonDimension {
@@ -125,6 +126,18 @@ function computeTimeOverlap(a: InvestigationCase, b: InvestigationCase): TimeOve
   };
 }
 
+function linkDetail(c: InvestigationCase): string {
+  const sentences = loginLinkSentences(c.loginLinks, 2);
+  if (sentences.length > 0) return sentences.join(' ');
+  return 'No accepted login followed failed attempts from the same source.';
+}
+
+function linkEventIds(c: InvestigationCase): string[] {
+  const links = sortLoginLinks(c.loginLinks).slice(0, 2);
+  if (links.length === 0) return c.failureEventIds.slice(0, 4);
+  return [...new Set(links.flatMap((l) => [...l.failureEventIds.slice(0, 4), l.successEventId]))];
+}
+
 export function extractOverlappingMetadata(a: InvestigationCase, b: InvestigationCase): OverlappingMetadata {
   const bAccounts = new Set(b.affectedAccounts);
   const aAccounts = new Set(a.affectedAccounts);
@@ -222,17 +235,16 @@ export function explainComparison(
     );
   }
 
-  // 2. Failure & success rates + post-failure compromise
-  const aCompromise = a.rules.some((r) => r.ruleId === 'SSH-003');
-  const bCompromise = b.rules.some((r) => r.ruleId === 'SSH-003');
-  if (aCompromise !== bCompromise) {
-    const comp = aCompromise ? a : b;
+  // 2. Failure & success rates + post-failure login
+  const aLinked = a.counts.successAfterFailure > 0;
+  const bLinked = b.counts.successAfterFailure > 0;
+  if (aLinked !== bLinked) {
+    const comp = aLinked ? a : b;
     const other = comp === a ? b : a;
     const compRates = comp === a ? overlap.leftRates : overlap.rightRates;
     const otherRates = other === a ? overlap.leftRates : overlap.rightRates;
-    const compEvt = comp.successAfterFailureEventIds[0] ? ` (${comp.successAfterFailureEventIds[0]})` : '';
     notes.push(
-      `${comp.id} had a ${compRates.failureRateLabel} failure rate and logged a successful login after crossing the failure threshold${compEvt} (probable compromise), whereas ${other.id} had a ${otherRates.failureRateLabel} failure rate / ${otherRates.successRateLabel} success rate with ${other.rules.length === 0 ? 'no attack rule match' : 'no post-threshold compromise'}.`,
+      `${comp.id} had a ${compRates.failureRateLabel} failure rate. ${linkedLogins(comp.loginLinks)[0].observed} ${other.id} had a ${otherRates.failureRateLabel} failure rate / ${otherRates.successRateLabel} success rate with no linked login after failures${other.rules.length === 0 ? ' and no attack rule match' : ''}.`,
     );
   } else if (
     overlap.leftRates.failureRateLabel !== overlap.rightRates.failureRateLabel ||
@@ -330,16 +342,10 @@ export function compareInvestigations(left: InvestigationCase, right: Investigat
       label: 'Failures & subsequent successful logins',
       leftSummary: `${left.counts.failures} failed (${overlap.leftRates.failureRateLabel}) · ${left.counts.successes} succeeded (${overlap.leftRates.successRateLabel})`,
       rightSummary: `${right.counts.failures} failed (${overlap.rightRates.failureRateLabel}) · ${right.counts.successes} succeeded (${overlap.rightRates.successRateLabel})`,
-      leftDetail:
-        left.successAfterFailureEventIds.length > 0
-          ? `${left.counts.successAfterFailure} login after failure: ${left.successAfterFailureEventIds.join(', ')}`
-          : 'No successful login occurred after a failure.',
-      rightDetail:
-        right.successAfterFailureEventIds.length > 0
-          ? `${right.counts.successAfterFailure} login after failure: ${right.successAfterFailureEventIds.join(', ')}`
-          : 'No successful login occurred after a failure.',
-      leftEventIds: [...left.failureEventIds.slice(0, 4), ...left.successAfterFailureEventIds.slice(0, 3)],
-      rightEventIds: [...right.failureEventIds.slice(0, 4), ...right.successAfterFailureEventIds.slice(0, 3)],
+      leftDetail: linkDetail(left),
+      rightDetail: linkDetail(right),
+      leftEventIds: linkEventIds(left),
+      rightEventIds: linkEventIds(right),
     },
     {
       key: 'rules_thresholds',

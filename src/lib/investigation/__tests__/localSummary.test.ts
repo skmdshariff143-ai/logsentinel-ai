@@ -38,6 +38,8 @@ describe('local investigation summary generator (offline / no API key)', () => {
     expect(summary.citationCheck.valid).toBe(true);
     expect(summary.citationCheck.rejectedEventIds).toEqual([]);
     expect(summary.citationCheck.verifiedEventIds.length).toBeGreaterThan(0);
+    expect(summary.observedFacts.map((f) => f.statement)).toContain(top.loginLinks[0].observed);
+    expect(summary.linkBasis).toBe('account-window');
     // Every observed fact carries at least one citation
     for (const fact of summary.observedFacts) {
       expect(fact.citations.length).toBeGreaterThan(0);
