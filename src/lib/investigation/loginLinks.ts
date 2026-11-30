@@ -120,10 +120,11 @@ export function computeLoginLinks(events: LoginLinkEvent[]): LoginLink[] {
         const first = timed[windowStart];
         const last = timed[priorEnd - 1];
         const elapsed = Math.round((s.t - first.t) / 1000);
+        const sinceLast = Math.round((s.t - last.t) / 1000);
         const ids = recentIds(timed, windowStart, priorEnd);
         make(
           'linked',
-          `Linked: ${plural(inWindowCount, 'failed attempt')} for ${s.user} from ${ip} (${idList(ids, inWindowCount)}) between ${at(first.e.timestamp!)} and ${at(last.e.timestamp!)}, then an accepted login for the same account and source at ${at(s.e.timestamp!)} (${id}), ${elapsed}s after the first failure and inside the ${WINDOW_SECONDS}s window.`,
+          `Linked: ${plural(inWindowCount, 'failed attempt')} for ${s.user} from ${ip} (${idList(ids, inWindowCount)}) between ${at(first.e.timestamp!)} and ${at(last.e.timestamp!)}, then an accepted login for the same account and source at ${at(s.e.timestamp!)} (${id}), ${elapsed}s after the first failure and ${sinceLast}s after the last failure, inside the ${WINDOW_SECONDS}s window.`,
           { failureEventIds: ids, failureCount: inWindowCount, firstFailureAt: first.e.timestamp, elapsedSeconds: elapsed },
         );
         continue;
@@ -151,9 +152,15 @@ export function computeLoginLinks(events: LoginLinkEvent[]): LoginLink[] {
 
       if (!acct) {
         if (otherNames.length > 0) {
+          let lastOther: Item | undefined;
+          for (const { timed: t } of byAccount.values()) {
+            const prior = t[firstIndex(t, (f) => !before(f, s)) - 1];
+            if (prior && (!lastOther || byTime(prior, lastOther) > 0)) lastOther = prior;
+          }
+          const lastClause = lastOther ? `; the last of them, for ${lastOther.user}, came ${Math.round((s.t - lastOther.t) / 1000)}s before the login` : '';
           make(
             'not-linked',
-            `Not linked: different accounts. Failed attempts from ${ip} were for ${otherNames.slice(0, 3).join(', ')}${otherNames.length > 3 ? ', ...' : ''} (${plural(named.length, 'attempt')}); login ${id} is for ${s.user}.`,
+            `Not linked: different accounts. Failed attempts from ${ip} were for ${otherNames.slice(0, 3).join(', ')}${otherNames.length > 3 ? ', ...' : ''} (${plural(named.length, 'attempt')}); login ${id} is for ${s.user}${lastClause}.`,
             { failureEventIds: otherIds, failureCount: named.length },
           );
         } else {
@@ -195,6 +202,13 @@ export function loginLinkSentences(links: LoginLink[], max = 5): string[] {
   return sortLoginLinks(links)
     .slice(0, max)
     .map((l) => l.observed);
+}
+
+/** Missing-evidence lines naming exactly what stops each 'uncertain' link from being reliable; shared by the local brief and the export. */
+export function uncertainLinkGaps(links: Pick<LoginLink, 'status' | 'observed' | 'successEventId'>[]): string[] {
+  return links
+    .filter((l) => l.status === 'uncertain')
+    .map((l) => l.observed.replace(/^Uncertain: /, `No reliable link for ${l.successEventId}: `));
 }
 
 export function linkedLogins(links: LoginLink[]): LoginLink[] {

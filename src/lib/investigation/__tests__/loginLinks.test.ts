@@ -42,6 +42,7 @@ describe('computeLoginLinks', () => {
     expect(links[0].observed).toContain('alice');
     expect(links[0].observed).toContain('EVT-0006');
     expect(links[0].observed).toContain('5 failed');
+    expect(links[0].observed).toContain('30s after the first failure and 26s after the last failure, inside the 900s window');
   });
 
   it('(b) shared IP: failures for alice and a success for bob is explicitly not linked', () => {
@@ -51,6 +52,7 @@ describe('computeLoginLinks', () => {
     expect(links[0].account).toBe('bob');
     expect(links[0].observed).toMatch(/not linked: different accounts/i);
     expect(links[0].observed).toContain('alice');
+    expect(links[0].observed).toContain('the last of them, for alice, came 26s before the login');
   });
 
   it('(c) success outside the window is not linked and reports elapsed time', () => {

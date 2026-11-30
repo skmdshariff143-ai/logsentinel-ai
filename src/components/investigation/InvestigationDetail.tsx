@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, GitCompare, Save, X } from "lucide-react";
-import { SEV } from "@/lib/client/theme";
+import { EVENT_REF_BUTTON, SEV } from "@/lib/client/theme";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
 import { sortLoginLinks } from "@/lib/investigation/loginLinks";
 import type {
@@ -42,6 +42,7 @@ export default function InvestigationDetail({
   conflictAt,
   onCompare,
   onClose,
+  initialEventId,
 }: {
   incident: InvestigationCase;
   record: AnalystRecord | null;
@@ -50,15 +51,17 @@ export default function InvestigationDetail({
   saveState?: SaveIndicatorState;
   onRetrySave?: () => void;
   conflictAt?: string;
-  onCompare: (caseKey: string) => void;
+  onCompare?: (caseKey: string) => void;
   onClose: () => void;
+  /** Row to scroll to, focus and highlight right after the dialog opens. */
+  initialEventId?: string;
 }) {
   const [status, setStatus] = useState<InvestigationStatus>(record?.status ?? "New");
   const [disposition, setDisposition] = useState<InvestigationDisposition>(record?.disposition ?? "Unreviewed");
   const [note, setNote] = useState<string>(record?.note ?? "");
   const [saving, setSaving] = useState(false);
   const [brief, setBrief] = useState<InvestigationBrief | null>(record?.brief ?? null);
-  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
+  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(initialEventId ?? null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,8 +132,7 @@ export default function InvestigationDetail({
     downloadBlob(fileName, md, "text/markdown;charset=utf-8");
   };
 
-  const jumpToEvent = (eventId: string) => {
-    setHighlightedEventId(eventId);
+  const flashRow = useCallback((eventId: string) => {
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setHighlightedEventId(null), HIGHLIGHT_MS);
     const el = document.getElementById(`evt-row-${eventId}`);
@@ -138,7 +140,16 @@ export default function InvestigationDetail({
       el.scrollIntoView({ block: "center" });
       el.focus({ preventScroll: true });
     }
+  }, []);
+
+  const jumpToEvent = (eventId: string) => {
+    setHighlightedEventId(eventId);
+    flashRow(eventId);
   };
+
+  useEffect(() => {
+    if (initialEventId) flashRow(initialEventId);
+  }, [initialEventId, flashRow]);
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/70" onClick={onClose}>
@@ -193,14 +204,16 @@ export default function InvestigationDetail({
             <Download size={14} aria-hidden="true" />
             Export Markdown (.md)
           </button>
-          <button
-            type="button"
-            onClick={() => onCompare(incident.caseKey)}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:border-sky-500 hover:bg-slate-800"
-          >
-            <GitCompare size={14} aria-hidden="true" />
-            Compare with another case
-          </button>
+          {onCompare && (
+            <button
+              type="button"
+              onClick={() => onCompare(incident.caseKey)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:border-sky-500 hover:bg-slate-800"
+            >
+              <GitCompare size={14} aria-hidden="true" />
+              Compare with another case
+            </button>
+          )}
         </div>
 
         {/* Key metrics strip */}
@@ -336,7 +349,7 @@ export default function InvestigationDetail({
                           type="button"
                           onClick={() => jumpToEvent(id)}
                           aria-label={`Show failed attempt ${id} in the event timeline`}
-                          className="font-mono text-sky-400 underline-offset-2 hover:underline focus-visible:underline"
+                          className={EVENT_REF_BUTTON}
                         >
                           {id}
                         </button>
@@ -349,7 +362,7 @@ export default function InvestigationDetail({
                         type="button"
                         onClick={() => jumpToEvent(link.successEventId)}
                         aria-label={`Show accepted login ${link.successEventId} in the event timeline`}
-                        className="font-mono text-sky-400 underline-offset-2 hover:underline focus-visible:underline"
+                        className={EVENT_REF_BUTTON}
                       >
                         {link.successEventId}
                       </button>
@@ -403,7 +416,7 @@ export default function InvestigationDetail({
                           key={id}
                           type="button"
                           onClick={() => jumpToEvent(id)}
-                          className="font-mono text-sky-400 underline-offset-2 hover:underline"
+                          className={EVENT_REF_BUTTON}
                         >
                           {id}
                         </button>

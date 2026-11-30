@@ -38,7 +38,7 @@ export default function CompareView({
       <Empty>
         <p className="text-base font-semibold text-slate-100">Need at least two cases to compare</p>
         <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-400">
-          Load the synthetic sample investigation to compare the top-ranked SSH login-after-failures sequence against multi-account credential stuffing or the benign office NAT window.
+          Load the synthetic sample investigation to compare the top-ranked SSH login-after-failures sequence against failures spread across many accounts or the benign office NAT window.
         </p>
         <div className="mt-4">
           <button

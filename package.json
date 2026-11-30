@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "evaluate": "tsx scripts/evaluate.ts",
-    "evaluate:incidents": "tsx scripts/evaluate-incidents.ts"
+    "evaluate:incidents": "tsx scripts/evaluate-incidents.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -24,6 +25,7 @@
     "recharts": "^3.11.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
     "@types/react": "^19",

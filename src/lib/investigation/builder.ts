@@ -42,6 +42,22 @@ export function formatDuration(seconds: number | null): string {
   return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
 }
 
+/** Spelled-out duration for sentences ("4 minutes 52 seconds"); formatDuration stays the compact form for table cells. */
+export function formatDurationLong(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return 'an unknown time';
+  const total = Math.round(seconds);
+  const unit = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const parts: string[] = [];
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) parts.push(unit(hrs, 'hour'));
+  if (mins > 0) parts.push(unit(mins, 'minute'));
+  // Seconds only matter below an hour; an hour-scale figure is already approximate.
+  if (hrs === 0 && (secs > 0 || parts.length === 0)) parts.push(unit(secs, 'second'));
+  return parts.join(' ');
+}
+
 export function formatTimeWindowLabel(start: string | null, end: string | null, durationSeconds: number | null): string {
   if (!start) return 'Timestamp unavailable';
   const startLabel = formatReadableTimestamp(start);
@@ -208,19 +224,19 @@ function summarizeCaseTitleAndReason(
   if (linked.length > 0) {
     return {
       title: `${category}: Successful Login After Repeated Failures`,
-      reason: `${failures} failed SSH logins targeting ${acctSummary} from ${sourceIp} (${ruleList}). ${linked[0].observed}${linked.length > 1 ? ` (+${linked.length - 1} more linked login${linked.length === 2 ? '' : 's'})` : ''}`,
+      reason: `${failures} failed SSH logins for ${acctSummary} from ${sourceIp} (${ruleList}). ${linked[0].observed}${linked.length > 1 ? ` (+${linked.length - 1} more linked login${linked.length === 2 ? '' : 's'})` : ''}`,
     };
   }
   if (format === 'ssh' && category === 'Credential Stuffing') {
     return {
-      title: 'SSH Credential Stuffing Across Accounts',
+      title: `Failed SSH Logins Across ${accounts.length} Accounts`,
       reason: `${failures} failed SSH logins across ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).${unlinkedNote}`,
     };
   }
   if (format === 'ssh') {
     return {
-      title: `SSH ${category} Targeting ${accounts[0] ?? sourceIp}`,
-      reason: `${failures} failed SSH logins targeting ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).${unlinkedNote}`,
+      title: `Repeated Failed SSH Logins for ${accounts[0] ?? sourceIp}`,
+      reason: `${failures} failed SSH logins for ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).${unlinkedNote}`,
     };
   }
   const topRule = rules[0];

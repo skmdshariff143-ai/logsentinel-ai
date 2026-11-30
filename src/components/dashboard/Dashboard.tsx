@@ -15,6 +15,8 @@ import { Empty } from "./ui";
 import InvestigationQueue from "@/components/investigation/InvestigationQueue";
 import InvestigationDetail from "@/components/investigation/InvestigationDetail";
 import CompareView from "@/components/investigation/CompareView";
+import SharedWifiCompare from "@/components/investigation/SharedWifiCompare";
+import { citationAnnouncement, comparisonAnnouncement, describeSharedWifiSide, SHARED_WIFI_DEMO_SIDES, type DemoSideId, type SharedWifiSideView } from "@/lib/investigation/sharedWifiDemo";
 import OverviewCharts from "@/components/charts/OverviewCharts";
 import TriageTab from "@/components/triage/TriageTab";
 import DetailDrawer, { type PlaybookCache } from "@/components/triage/DetailDrawer";
@@ -24,6 +26,7 @@ import HistoryTab from "@/components/history/HistoryTab";
 const TABS = [
   { id: "investigations", label: "Investigations" },
   { id: "compare", label: "Compare Cases" },
+  { id: "wifi", label: "Shared Wi-Fi demo" },
   { id: "overview", label: "Threat Overview" },
   { id: "triage", label: "Raw Events" },
   { id: "eval", label: "Model Evaluation" },
@@ -48,6 +51,12 @@ export default function Dashboard() {
   const [comparePair, setComparePair] = useState<[string, string]>(["", ""]);
   const [selectedEvent, setSelectedEvent] = useState<DetectionEvent | null>(null);
   const [cache] = useState<PlaybookCache>(() => new Map());
+  // The Wi-Fi demo is analysed on its own: it never replaces the loaded dataset, history or active session.
+  const [wifiSides, setWifiSides] = useState<SharedWifiSideView[] | null>(null);
+  const [wifiOpen, setWifiOpen] = useState<{ side: DemoSideId; eventId: string } | null>(null);
+  const [wifiFocusPending, setWifiFocusPending] = useState(false);
+  const [liveMessage, setLiveMessage] = useState("");
+  const returnFocus = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -76,6 +85,10 @@ export default function Dashboard() {
     return idx >= 0 ? history.slice(idx + 1) : history;
   }, [history, activeSource]);
 
+  const savedNoteKeys = useMemo(
+    () => new Set(Object.values(records).filter((r) => r.note.trim() !== "").map((r) => r.caseKey)),
+    [records],
+  );
   const { incidents, benignWindows, allCases } = useMemo(() => {
     if (!result || !activeSource) {
       return { incidents: [] as InvestigationCase[], benignWindows: [] as InvestigationCase[], allCases: [] as InvestigationCase[] };
@@ -150,6 +163,32 @@ export default function Dashboard() {
     }
   }, [run]);
 
+  const loadSharedWifiDemo = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const views = await Promise.all(
+        SHARED_WIFI_DEMO_SIDES.map(async (side) => {
+          const res = await fetch(`/samples/shared-wifi/${side.file}`);
+          if (!res.ok) throw new Error("A Shared Wi-Fi demo log could not be fetched.");
+          const analysis = await analyzeText(await res.text());
+          const built = buildInvestigations(analysis, { datasetSource: side.label, isSynthetic: true });
+          const view = describeSharedWifiSide(side.id, built);
+          if (!view) throw new Error(`${side.label} has no login to compare.`);
+          return view;
+        }),
+      );
+      setWifiSides(views);
+      setWifiFocusPending(true);
+      setLiveMessage(comparisonAnnouncement(views));
+      setTab("wifi");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the Shared Wi-Fi demo.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const handleSaveRecord = useCallback(
     async (next: AnalystRecord) => {
       await saveRecord(next);
@@ -197,6 +236,34 @@ export default function Dashboard() {
     tabRefs.current[n]?.focus();
   };
 
+  const wifiOpenView = wifiOpen ? wifiSides?.find((v) => v.side === wifiOpen.side) ?? null : null;
+  const restoreFocus = useCallback(() => {
+    const trigger = returnFocus.current;
+    returnFocus.current = null;
+    if (trigger?.isConnected) trigger.focus();
+  }, []);
+  const closeWifiDetail = useCallback(() => {
+    setWifiOpen(null);
+    restoreFocus();
+  }, [restoreFocus]);
+  const closeCaseDetail = useCallback(() => {
+    setSelectedCaseKey(null);
+    restoreFocus();
+  }, [restoreFocus]);
+  const openCase = useCallback((c: InvestigationCase) => {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedCaseKey(c.caseKey);
+  }, []);
+  const openWifiEvent = useCallback(
+    (side: DemoSideId, eventId: string, trigger: HTMLElement) => {
+      const view = wifiSides?.find((v) => v.side === side);
+      returnFocus.current = trigger;
+      if (view) setLiveMessage(citationAnnouncement(eventId, view));
+      setWifiOpen({ side, eventId });
+    },
+    [wifiSides],
+  );
+  const onWifiHeadingFocused = useCallback(() => setWifiFocusPending(false), []);
   const closeEventDrawer = useCallback(() => setSelectedEvent(null), []);
   const needScan = (
     <Empty>
@@ -224,9 +291,13 @@ export default function Dashboard() {
           onText={(t, s, syn) => void run(t, s, syn)}
           onError={setError}
           onLoadSample={() => void loadSampleInvestigation()}
+          onCompareSharedWifi={() => void loadSharedWifiDemo()}
         />
 
-        <KpiRow summary={result?.summary ?? null} />
+        <KpiRow
+          summary={result?.summary ?? null}
+          investigations={result ? { incidents: incidents.length, benign: benignWindows.length } : null}
+        />
 
         <div
           role="tablist"
@@ -272,7 +343,7 @@ export default function Dashboard() {
                 }
               }}
               onComparePair={handleComparePair}
-              onOpenCase={(c) => setSelectedCaseKey(c.caseKey)}
+              onOpenCase={openCase}
               onLoadSample={() => void loadSampleInvestigation()}
               hasResult={Boolean(result)}
             />
@@ -288,8 +359,21 @@ export default function Dashboard() {
               onChangeLeft={(k) => setComparePair(([, r]) => [k, r])}
               onChangeRight={(k) => setComparePair(([l]) => [l, k])}
               onSwap={() => setComparePair(([l, r]) => [r, l])}
-              onOpenCase={(c) => setSelectedCaseKey(c.caseKey)}
+              onOpenCase={openCase}
               onLoadSample={() => void loadSampleInvestigation()}
+            />
+          )}
+
+          {tab === "wifi" && (
+            <SharedWifiCompare
+              sides={wifiSides}
+              loading={loading}
+              saveStates={saveStates}
+              savedNoteKeys={savedNoteKeys}
+              focusHeading={wifiFocusPending}
+              onHeadingFocused={onWifiHeadingFocused}
+              onLoad={() => void loadSharedWifiDemo()}
+              onOpenEvent={openWifiEvent}
             />
           )}
 
@@ -308,6 +392,10 @@ export default function Dashboard() {
         </div>
       </main>
 
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveMessage}
+      </div>
+
       <footer className="border-t border-slate-800 py-4 text-center text-xs text-slate-500">
         LogSentinel AI · Deterministic rules + anomaly analysis + citation-checked investigation briefs · EduSkills AI in Cyber Security Capstone
       </footer>
@@ -323,7 +411,22 @@ export default function Dashboard() {
           onRetrySave={() => void retrySave(selectedCase.caseKey)}
           conflictAt={conflictTimes[selectedCase.caseKey] || undefined}
           onCompare={handleCompareFromDetail}
-          onClose={() => setSelectedCaseKey(null)}
+          onClose={closeCaseDetail}
+        />
+      )}
+
+      {wifiOpenView && wifiOpen && (
+        <InvestigationDetail
+          key={`${wifiOpen.side}:${wifiOpenView.incident.caseKey}`}
+          incident={wifiOpenView.incident}
+          record={records[wifiOpenView.incident.caseKey] ?? null}
+          apiKeyAvailable={geminiConfigured}
+          onSaveRecord={handleSaveRecord}
+          saveState={saveStates[wifiOpenView.incident.caseKey] ?? "idle"}
+          onRetrySave={() => void retrySave(wifiOpenView.incident.caseKey)}
+          conflictAt={conflictTimes[wifiOpenView.incident.caseKey] || undefined}
+          onClose={closeWifiDetail}
+          initialEventId={wifiOpen.eventId}
         />
       )}
 

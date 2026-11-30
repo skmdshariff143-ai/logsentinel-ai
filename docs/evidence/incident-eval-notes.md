@@ -22,8 +22,8 @@ This evaluation checks one question: when an SSH login succeeds after failed att
 
 | Case | Scenario | Expected |
 |---|---|---|
-| C1 | alice: 5 failures, success 30s after the first, same IP | linked |
-| C2 | Shared Wi-Fi: alice fails 5 times, bob succeeds 5 min later, same IP | not-linked |
+| C1 | alice: 5 failures, success 30s after the first and 22s after the last, same IP | linked |
+| C2 | Shared Wi-Fi: alice fails 5 times, bob succeeds 5 min after the first failure and 4m 52s after the last, same IP | not-linked |
 | C3 | carol: 5 failures, success 30 min later | not-linked |
 | C4 | dave: lines out of order in the file, timestamps valid | linked |
 | C5a | erin: failures have unreadable timestamps, then success | uncertain |
@@ -35,6 +35,8 @@ This evaluation checks one question: when an SSH login succeeds after failed att
 | C10 | ivan: success 15:05 after the first failure | not-linked |
 
 ## Results
+
+Counts on 11 synthetic scenarios.
 
 | Rule | TP | FP | FN | Correct non-link | Correct uncertain | Status mismatch |
 |---|---|---|---|---|---|---|

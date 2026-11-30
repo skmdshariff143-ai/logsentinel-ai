@@ -31,7 +31,7 @@ const SPECS: Record<AttackCategory, Spec> = {
     mitre_technique_id: 'T1190',
     mitre_technique_name: 'Exploit Public-Facing Application',
     plain_english_explanation:
-      'The source tried to smuggle database commands (such as UNION SELECT or an always-true OR condition) into a request parameter. If the application builds SQL by string concatenation, this lets an attacker read, change or delete data. Check the database and application logs for the same IP and confirm the request was rejected or parameterised.',
+      'The request contained database commands (such as UNION SELECT or an always-true OR condition) in a request parameter. If the application builds SQL by string concatenation, this could allow reading, changing or deleting data. Check the database and application logs for the same IP and confirm the request was rejected or parameterised.',
     commands: webBlock,
     long_term_hardening: [
       'Use parameterised queries / prepared statements for every database call; never concatenate user input into SQL.',
@@ -79,7 +79,7 @@ const SPECS: Record<AttackCategory, Spec> = {
     mitre_technique_id: 'T1190',
     mitre_technique_name: 'Exploit Public-Facing Application',
     plain_english_explanation:
-      'The request contained shell metacharacters (; | && backticks $( )) followed by commands such as cat, wget or a reverse shell. If the application passes input to a shell, the attacker can run commands on the server (follow-on technique T1059, Command and Scripting Interpreter). Treat any 200 response as a possible compromise and inspect the host for new processes, outbound connections and files.',
+      'The request contained shell metacharacters (; | && backticks $( )) followed by commands such as cat, wget or a reverse shell. If the application passes input to a shell, commands could run on the server (follow-on technique T1059, Command and Scripting Interpreter). Treat any 200 response as needing review and inspect the host for new processes, outbound connections and files.',
     commands: webBlock,
     long_term_hardening: [
       'Avoid shelling out; use language APIs, and when unavoidable pass arguments as arrays with no shell.',
@@ -95,7 +95,7 @@ const SPECS: Record<AttackCategory, Spec> = {
     mitre_technique_id: 'T1110.001',
     mitre_technique_name: 'Brute Force: Password Guessing',
     plain_english_explanation:
-      'One address made many failed SSH password attempts in a short time, a typical automated password-guessing attack. The real danger is a success: check for an "Accepted" login from the same IP after the failures, and if one exists, treat that account and host as compromised.',
+      'One address made many failed SSH password attempts in a short time, a pattern consistent with automated password guessing. A success matters most: check for an "Accepted" login for the same account from the same IP after the failures, and if one exists, verify with the account owner and inspect the host before treating it as legitimate.',
     commands: sshBlock,
     long_term_hardening: [
       'Disable SSH password authentication (PasswordAuthentication no) and use keys only.',
@@ -111,7 +111,7 @@ const SPECS: Record<AttackCategory, Spec> = {
     mitre_technique_id: 'T1110.004',
     mitre_technique_name: 'Brute Force: Credential Stuffing',
     plain_english_explanation:
-      'One address tried many different usernames, which suggests a list of leaked or common credentials being replayed. Even a single success means a valid account was exposed. Check whether any attempted username exists on the system and whether any of them logged in successfully.',
+      'One address tried many different usernames, which suggests a list of leaked or common credentials being replayed. A single accepted login for one of them may indicate that a valid credential was used, so verify it with the account owner. Check whether any attempted username exists on the system and whether any of them logged in successfully.',
     commands: sshBlock,
     long_term_hardening: [
       'Enforce MFA on every account, especially remote-access ones.',
@@ -135,7 +135,7 @@ const SPECS: Record<AttackCategory, Spec> = {
       'Keep CMS, plugins and frameworks patched, because scanners look for known CVEs.',
       'Block known scanner user-agents at the proxy as a low-cost speed bump.',
       'Hide server version banners (server_tokens off).',
-      'Run your own authenticated scans regularly so you find issues before attackers do.',
+      'Run your own authenticated scans regularly so you find issues before others do.',
     ],
   },
   'Anomalous Behavior': {
@@ -151,7 +151,7 @@ const SPECS: Record<AttackCategory, Spec> = {
       'Allowlist known-good heavy clients so they do not alert.',
       'Collect response times and sizes in logs to separate abusive from busy clients.',
       'Tune anomaly thresholds against a week of normal traffic.',
-      'Escalate to a signature rule if the pattern is confirmed malicious.',
+      'Escalate to a signature rule if review shows the pattern is harmful.',
     ],
   },
   Benign: {

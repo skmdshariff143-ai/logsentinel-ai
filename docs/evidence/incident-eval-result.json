@@ -26,7 +26,7 @@
               "EVT-0005"
             ],
             "successEventId": "EVT-0006",
-            "text": "Linked: 5 failed attempts for alice from 203.0.113.10 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:08 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:30 UTC (EVT-0006), 30s after the first failure and inside the 900s window."
+            "text": "Linked: 5 failed attempts for alice from 203.0.113.10 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:08 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:30 UTC (EVT-0006), 30s after the first failure and 22s after the last failure, inside the 900s window."
           },
           "outcome": "TP",
           "old": {
@@ -58,7 +58,7 @@
               "EVT-0005"
             ],
             "successEventId": "EVT-0006",
-            "text": "Not linked: different accounts. Failed attempts from 198.51.100.20 were for alice (5 attempts); login EVT-0006 is for bob."
+            "text": "Not linked: different accounts. Failed attempts from 198.51.100.20 were for alice (5 attempts); login EVT-0006 is for bob; the last of them, for alice, came 292s before the login."
           },
           "outcome": "correct-non-link",
           "old": {
@@ -130,7 +130,7 @@
               "EVT-0006"
             ],
             "successEventId": "EVT-0003",
-            "text": "Linked: 5 failed attempts for dave from 203.0.113.40 (EVT-0004, EVT-0002, EVT-0005, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:20 UTC (EVT-0003), 20s after the first failure and inside the 900s window."
+            "text": "Linked: 5 failed attempts for dave from 203.0.113.40 (EVT-0004, EVT-0002, EVT-0005, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:20 UTC (EVT-0003), 20s after the first failure and 16s after the last failure, inside the 900s window."
           },
           "outcome": "TP",
           "old": {
@@ -255,7 +255,7 @@
               "EVT-0005"
             ],
             "successEventId": "EVT-0006",
-            "text": "Linked: 5 failed attempts for gina from 203.0.113.70 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:15:00 UTC (EVT-0006), 900s after the first failure and inside the 900s window."
+            "text": "Linked: 5 failed attempts for gina from 203.0.113.70 (EVT-0001, EVT-0002, EVT-0003, +2 more) between 2026-03-14 10:00:00 UTC and 2026-03-14 10:00:04 UTC, then an accepted login for the same account and source at 2026-03-14 10:15:00 UTC (EVT-0006), 900s after the first failure and 896s after the last failure, inside the 900s window."
           },
           "outcome": "TP",
           "old": {
@@ -323,7 +323,7 @@
               "EVT-0010"
             ],
             "successEventId": "EVT-0011",
-            "text": "Linked: 5 failed attempts for grace from 192.0.2.92 (EVT-0002, EVT-0004, EVT-0006, +2 more) between 2026-03-14 10:00:02 UTC and 2026-03-14 10:00:18 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:40 UTC (EVT-0011), 38s after the first failure and inside the 900s window."
+            "text": "Linked: 5 failed attempts for grace from 192.0.2.92 (EVT-0002, EVT-0004, EVT-0006, +2 more) between 2026-03-14 10:00:02 UTC and 2026-03-14 10:00:18 UTC, then an accepted login for the same account and source at 2026-03-14 10:00:40 UTC (EVT-0011), 38s after the first failure and 22s after the last failure, inside the 900s window."
           },
           "outcome": "TP",
           "old": {

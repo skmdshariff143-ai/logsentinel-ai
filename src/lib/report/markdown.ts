@@ -1,6 +1,8 @@
 import { formatReadableTimestamp } from '@/lib/investigation/builder';
-import { loginLinkSentences } from '@/lib/investigation/loginLinks';
+import { loginLinkSentences, uncertainLinkGaps } from '@/lib/investigation/loginLinks';
 import type { AnalystRecord, InvestigationBrief, InvestigationCase } from '@/lib/investigation/types';
+
+const MAX_MISSING_SHOWN = 5;
 
 function mdEscape(s: string): string {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
@@ -126,8 +128,17 @@ export function investigationToMarkdown(
     lines.push('');
 
     lines.push('### Missing Evidence');
-    for (const m of brief.missingEvidence) {
-      lines.push(`- ${m}`);
+    // The brief's own reasons are always kept; only per-login gaps are capped, and the omitted ones
+    // stay inspectable through their event IDs.
+    const norm = (m: string) => mdEscape(m).replace(/\s+/g, ' ').trim();
+    const briefReasons = [...new Set(brief.missingEvidence.map(norm))];
+    const linkGaps = [...new Set(uncertainLinkGaps(incident.loginLinks).map(norm))].filter((g) => !briefReasons.includes(g));
+    for (const m of [...linkGaps.slice(0, MAX_MISSING_SHOWN), ...briefReasons]) lines.push(`- ${m}`);
+    if (linkGaps.length > MAX_MISSING_SHOWN) {
+      const omitted = linkGaps.slice(MAX_MISSING_SHOWN);
+      const omittedIds = [...new Set(omitted.flatMap((m) => m.match(/EVT-\d+/g) ?? []))];
+      const inspect = omittedIds.length ? `; inspect ${omittedIds.join(', ')} in the timeline` : '';
+      lines.push(`- +${omitted.length} more login${omitted.length === 1 ? '' : 's'} with missing evidence not shown${inspect}`);
     }
     lines.push('');
 

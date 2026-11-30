@@ -235,7 +235,7 @@ export function explainComparison(
     );
   }
 
-  // 2. Failure & success rates + post-failure compromise
+  // 2. Failure & success rates + post-failure login
   const aLinked = a.counts.successAfterFailure > 0;
   const bLinked = b.counts.successAfterFailure > 0;
   if (aLinked !== bLinked) {

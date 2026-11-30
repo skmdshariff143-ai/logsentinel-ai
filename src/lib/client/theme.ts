@@ -11,3 +11,7 @@ export const SEV: Record<Severity, { hex: string; text: string; badge: string }>
 };
 
 export const pct = (n: number, digits = 1) => `${(n * 100).toFixed(digits)}%`;
+
+/** Event-ID link buttons: at least a 44x44 CSS px touch target. */
+export const EVENT_REF_BUTTON =
+  "inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-mono text-sky-400 underline-offset-2 hover:underline focus-visible:underline";

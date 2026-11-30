@@ -5,7 +5,7 @@ import type {
   InvestigationCase,
 } from './types';
 import { EVENT_ID_SCAN, EVENT_ID_TOKEN } from './eventId';
-import { sortLoginLinks } from './loginLinks';
+import { sortLoginLinks, uncertainLinkGaps } from './loginLinks';
 
 export const PACKET_EVENT_CAP = 40;
 const PACKET_LINK_CAP = 3;
@@ -396,7 +396,7 @@ export function buildLocalEvidenceSummary(
   } else if (evidence.rules.some((r) => r.ruleId === 'SSH-003')) {
     const unlinked = evidence.loginLinks[0];
     possibleInterpretation.push({
-      statement: `Rule SSH-003 fired for this source, but the same-account and time-window check did not link the accepted login to its failures (${unlinked?.status ?? 'not-linked'}); treat them as unrelated until verified.`,
+      statement: `Rule SSH-003 fired for this source, but the same-account and time-window check did not link the accepted login to its failures (${unlinked?.status ?? 'not-linked'}); the records do not show that they are related.`,
       citations: unlinked ? [unlinked.successEventId] : [`metric:risk_score=${evidence.riskScore}`],
     });
   } else if (evidence.rules.some((r) => r.ruleId === 'SSH-002')) {
@@ -406,7 +406,7 @@ export function buildLocalEvidenceSummary(
     });
   } else if (evidence.rules.some((r) => r.ruleId === 'SSH-001')) {
     possibleInterpretation.push({
-      statement: `Concentrated failed SSH logins targeting ${evidence.affectedAccounts[0] ?? 'one account'} with zero accepted logins indicate an unsuccessful brute-force attempt or misconfigured automation script.`,
+      statement: `Concentrated failed SSH logins for ${evidence.affectedAccounts[0] ?? 'one account'} with zero accepted logins may indicate repeated password guessing that did not succeed, or a misconfigured automation script; the logs do not show intent.`,
       citations: [
         ...evidence.failureEventIds.slice(0, 2),
         `metric:failures=${evidence.counts.failures}`,
@@ -415,7 +415,7 @@ export function buildLocalEvidenceSummary(
     });
   } else if (evidence.rules.length > 0) {
     possibleInterpretation.push({
-      statement: `Deterministic rules flagged ${evidence.category} (${evidence.priority} priority, risk ${evidence.riskScore}/100). Confirm whether this source IP belongs to an authorized security test or an external attacker.`,
+      statement: `Deterministic rules flagged ${evidence.category} (${evidence.priority} priority, risk ${evidence.riskScore}/100). Check whether this source IP belongs to an authorized security test or to unrecognized activity.`,
       citations: [evidence.rules[0].eventIds[0] ?? firstId, `metric:risk_score=${evidence.riskScore}`].filter(Boolean) as string[],
     });
   } else {
@@ -425,7 +425,7 @@ export function buildLocalEvidenceSummary(
     });
   }
 
-  const missingEvidence: string[] = [];
+  const missingEvidence: string[] = uncertainLinkGaps(evidence.loginLinks);
   if (!evidence.baseline.available) {
     missingEvidence.push('Historical baseline is unavailable (no prior scans stored for this source IP).');
   }
