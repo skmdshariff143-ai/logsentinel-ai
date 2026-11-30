@@ -24,7 +24,7 @@ export function redactSensitiveText(input: string, maxLen = 240): string {
   let s = String(input ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ');
   // Redact common secret query parameters and credentials
   s = s.replace(
-    /\b(password|passwd|pwd|secret|token|api[_-]?key|access_token|auth|session|cookie)\s*([=:])\s*([^\s&;,]+)/gi,
+    /\b([\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|session|cookie)|auth)\s*(=|:|%3D)\s*([^\s&;,]+)/gi,
     '$1$2[REDACTED]',
   );
   // Redact Bearer / Basic auth tokens
@@ -125,31 +125,31 @@ export function buildRedactedEvidence(c: InvestigationCase): RedactedEvidencePac
         : `${e.method ?? 'HTTP'} ${e.status ?? ''}`.trim();
     return {
       eventId: e.eventId,
-      timestamp: e.timestamp,
+      timestamp: e.timestamp && e.timestamp.slice(0, 40),
       action: redactSensitiveText(action, 48),
       account: e.username ? redactSensitiveText(e.username, 48) : null,
       target: e.path ? redactSensitiveText(e.path, 120) : null,
-      ruleIds: e.ruleIds.slice(0, 6),
+      ruleIds: e.ruleIds.slice(0, 6).map((id) => id.slice(0, 32)),
       riskScore: e.riskScore,
     };
   });
 
   return {
-    caseId: c.id,
+    caseId: c.id.slice(0, 32),
     title: redactSensitiveText(c.title, 120),
     priority: c.priority,
     riskScore: c.riskScore,
     category: c.category,
     format: c.format,
     sourceIp: redactSensitiveText(c.sourceIp, 64),
-    timeWindowLabel: c.timeWindow.label,
+    timeWindowLabel: c.timeWindow.label.slice(0, 120),
     durationSeconds: c.timeWindow.durationSeconds,
     counts: { ...c.counts },
     affectedAccounts: c.affectedAccounts.slice(0, 15).map((a) => redactSensitiveText(a, 48)),
     rules: c.rules.slice(0, 12).map((r) => ({
-      ruleId: r.ruleId,
+      ruleId: r.ruleId.slice(0, 32),
       description: redactSensitiveText(r.description, 160),
-      threshold: r.threshold,
+      threshold: r.threshold.slice(0, 200),
       observedCount: r.observedCount,
       maxConfidence: r.maxConfidence,
       eventIds: keep(r.eventIds, 20),
@@ -318,6 +318,162 @@ export function validateBriefCitations(
   };
 }
 
+const FAILURE_CLAIM = /\b(fail(?:s|ed|ing|ure|ures)?|unsuccessful(?:ly)?|rejected|invalid)\b/i;
+const HISTORY_CLAIM =
+  /\b(history|historical(?:ly)?|baseline|previous(?:ly)?|prior|usual(?:ly)?|unusual|normally|typical(?:ly)?|always|never before|first time)\b/i;
+const ABSENCE_WORD = /\b(no|not|unavailable|missing|without|absent|lacks?)\b/i;
+const ANY_EVENT_ID = /\bevt[-_ ]?\d+\b/gi;
+const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+const SPELLED_COUNT =
+  /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozens?|hundreds?)\b/i;
+
+/** Wording that asserts an authentication outcome, access or compromise. Model text may not use it. */
+const OUTCOME_CLAIM = new RegExp(
+  String.raw`\b(?:(?:log(?:s|ged|ging)?|sign(?:s|ed|ing)?)[\s-]+(?:in|on)(?:to)?|log[\s-]?ons?|log[\s-]?ins?\s+work(?:s|ed)|authenticat\w*|(?:un)?succe\w*|accept(?:s|ed|ance)?|(?:got|gets?|broke|broken)\s+in(?:to)?|gain\w*|obtain\w*|shell\w*|session\w*(?:\s+[\w-]+){0,3}\s+establish\w*|establish\w*(?:\s+[\w-]+){0,3}\s+session\w*|access(?:ed|es|ing)?|compromis\w*|breach\w*|exfiltrat\w*|attacker\w*|hack\w*|(?:took|takes?|taken)\s+over|takeover)\b`,
+  'i',
+);
+
+// The only sentences that may use that wording: they ask, or say what the logs lack, without stating an outcome.
+const OPEN_QUESTION = String.raw`whether (?:(?:the|this|any|a|an) )?(?:other )?[\w-]+ (?:was|were|is|are|has|have|had)(?:(?! (?:since|because|after|before|when|while|once|and|but|although|as|given|that|who|which|where|so)\b) [\w-]+){1,5}\.?$`;
+const VERIFY_REQUEST = new RegExp(`^(?:verify|check|confirm|determine) ${OPEN_QUESTION}`, 'i');
+const NOT_SHOWN = new RegExp(`^(?:the )?logs do not show ${OPEN_QUESTION}`, 'i');
+const ABSENT_TELEMETRY =
+  /^no (?:(?!(?:succe|accept|compromis|breach|exfiltrat|attacker|hack|gain|obtain))[a-z-]+ ){0,3}(?:telemetry|logs?) (?:is|are) (?:present|available|included)(?: in this (?:file|log|case|dataset))?\.?$/i;
+
+function assertsOutcome(text: string): boolean {
+  if (!OUTCOME_CLAIM.test(text)) return false;
+  if (ABSENT_TELEMETRY.test(text)) return false;
+  return /\battacker/i.test(text) || !(VERIFY_REQUEST.test(text) || NOT_SHOWN.test(text));
+}
+
+/** Folds look-alike characters (full-width digits, unicode dashes, invisible characters) before any check. */
+const normalizeModelText = (s: string) => s.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[\p{Pd}−]/gu, '-');
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Counts are computed in code only: any number left after removing event IDs, IPv4s and this case's rule IDs is one. */
+function statesCount(text: string, rules: RedactedEvidencePacket['rules']): boolean {
+  const bare = rules.reduce(
+    (s, r) => s.split(r.ruleId).join(' '),
+    text.replace(ANY_EVENT_ID, ' ').replace(IPV4, ' '),
+  );
+  return /\p{N}/u.test(bare) || SPELLED_COUNT.test(bare);
+}
+
+/**
+ * Deterministic check of one model-written statement; false means reject. It is a conservative pattern filter and it
+ * does NOT judge meaning: what passes can still be wrong.
+ *  1. Every inline or listed event ID is in this packet.
+ *  2. Every case account named is the account of at least one cited event.
+ *  3. Every IPv4 is the case source IP or appears, as a whole address, in a cited event.
+ *  4. No authentication outcome, access or compromise wording, except the narrow question and absent-telemetry forms.
+ *  5. A failed-login claim names a case account, and every named account has a cited failed event (skipped for
+ *     missing-evidence items, which describe absences).
+ *  6. No numbers or spelled-out counts.
+ *  7. No history or baseline wording (the model has none), except a statement of absence under missing evidence.
+ */
+function modelStatementPasses(
+  raw: string,
+  listedIds: string[],
+  evidence: RedactedEvidencePacket,
+  isGapList: boolean,
+): boolean {
+  const text = normalizeModelText(raw);
+  const valid = new Set(evidence.validEventIds);
+  const ids = [...listedIds, ...(text.match(ANY_EVENT_ID) ?? []).map((id) => id.toUpperCase())];
+  if (ids.some((id) => !valid.has(id))) return false;
+  const cited = evidence.events.filter((e) => ids.includes(e.eventId));
+
+  const accounts = [
+    ...evidence.affectedAccounts,
+    ...evidence.events.map((e) => e.account),
+    ...evidence.loginLinks.map((l) => l.account),
+  ].filter((a): a is string => Boolean(a));
+  const named = [...new Set(accounts.map((a) => a.toLowerCase()))].filter((a) =>
+    new RegExp(`(?<![\\w.-])${escapeRegex(a)}(?![\\w-]|\\.\\w)`, 'i').test(text),
+  );
+  const citedFor = (account: string, actions?: string[]) =>
+    cited.some((e) => e.account?.toLowerCase() === account && (!actions || actions.includes(e.action)));
+  if (!named.every((a) => citedFor(a))) return false;
+
+  const ipOk = (ip: string) => {
+    const whole = new RegExp(`(?<!\\d|\\d\\.)${escapeRegex(ip)}(?!\\.?\\d)`);
+    return ip === evidence.sourceIp || cited.some((e) => whole.test(e.target ?? ''));
+  };
+  if (!(text.match(IPV4) ?? []).every(ipOk)) return false;
+
+  if (assertsOutcome(text)) return false;
+  const failureUnsupported = () =>
+    named.length === 0 || !named.every((a) => citedFor(a, ['failed_password', 'invalid_user']));
+  if (!isGapList && FAILURE_CLAIM.test(text) && failureUnsupported()) return false;
+
+  if (statesCount(text, evidence.rules)) return false;
+  return !HISTORY_CLAIM.test(text) || (isGapList && ABSENCE_WORD.test(text));
+}
+
+/**
+ * Merges a model reply into the local summary. Observed facts always come from code; the model may only add
+ * interpretation, missing evidence and next checks, and each addition must pass modelStatementPasses.
+ */
+export function mergeModelContribution(
+  raw: { possibleInterpretation?: unknown; missingEvidence?: unknown; nextManualCheck?: unknown },
+  evidence: RedactedEvidencePacket,
+) {
+  const local = buildLocalEvidenceSummary(evidence);
+  const metrics = allowedMetricKeys(evidence);
+  const verifiedEventIds = new Set(local.citationCheck.verifiedEventIds);
+  const verifiedMetrics = new Set(local.citationCheck.verifiedMetrics);
+  const rejectedEventIds = new Set<string>();
+  let rejected = 0;
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 8) : []);
+
+  const check = (statement: string, rawCitations: unknown[], isGapList: boolean): BriefObservation | null => {
+    const tokens = rawCitations.map((c) => String(c ?? '').trim());
+    const listedIds = tokens.filter((t) => /^evt/i.test(t));
+    const inlineIds = (normalizeModelText(statement).match(ANY_EVENT_ID) ?? []).map((id) => id.toUpperCase());
+    const ids = [...new Set([...listedIds, ...inlineIds])];
+    if (!modelStatementPasses(statement, listedIds, evidence, isGapList)) {
+      rejected++;
+      ids.filter((id) => !evidence.validEventIds.includes(id)).forEach((id) => rejectedEventIds.add(id));
+      return null;
+    }
+    ids.forEach((id) => verifiedEventIds.add(id));
+    const cleanMetrics = tokens.filter((t) => metrics.has(t));
+    cleanMetrics.forEach((m) => verifiedMetrics.add(m));
+    return { statement, citations: [...new Set([...ids, ...cleanMetrics])] };
+  };
+
+  const possibleInterpretation = list(raw.possibleInterpretation).flatMap((item) => {
+    const o = (item ?? {}) as Partial<BriefObservation>;
+    const statement = String(o.statement ?? '').trim().slice(0, 400);
+    const ok = statement ? check(statement, Array.isArray(o.citations) ? o.citations : [], false) : null;
+    return ok ? [ok] : [];
+  });
+  const strings = (v: unknown, isGapList: boolean) =>
+    list(v).flatMap((x) => {
+      const s = String(x ?? '').trim().slice(0, 320);
+      return s && check(s, [], isGapList) ? [s] : [];
+    });
+  const missing = strings(raw.missingEvidence, true);
+  const next = strings(raw.nextManualCheck, false);
+
+  return {
+    acceptedCount: possibleInterpretation.length + missing.length + next.length,
+    observedFacts: local.observedFacts,
+    possibleInterpretation,
+    missingEvidence: [...new Set([...local.missingEvidence, ...missing])],
+    nextManualCheck: [...new Set([...local.nextManualCheck, ...next])],
+    citationCheck: {
+      // describes what is displayed; dropped statements are counted in strippedStatements
+      valid: true,
+      verifiedEventIds: [...verifiedEventIds],
+      verifiedMetrics: [...verifiedMetrics],
+      rejectedEventIds: [...rejectedEventIds],
+      strippedStatements: rejected,
+    },
+  };
+}
+
 /**
  * Deterministic local summary generator that produces a structured, citation-checked
  * investigation brief directly from redacted incident evidence without requiring an API key
@@ -464,6 +620,7 @@ export function buildLocalEvidenceSummary(
     mode: 'local',
     label: 'Local evidence summary',
     linkBasis: 'account-window',
+    factsSource: 'code',
     generatedAt: new Date().toISOString(),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...validated,

@@ -35,7 +35,7 @@ Every save writes to the browser first, then to the server. Records are merged b
 
 - Notes: 4000 characters; case key: 128 characters of `A-Z a-z 0-9 . _ : -`; request body: 64 KB. Oversized or malformed payloads are rejected, not truncated.
 - Concurrent saves are serialized per workspace file, so parallel saves for different cases all survive. A save older than the stored record (by `updatedAt`) is ignored and the newer record is returned. Client-supplied timestamps more than 5 minutes ahead of the server clock are clamped.
-- `PUT /api/investigations` is rate limited to 60 requests per minute per IP (`x-forwarded-for`, then `x-real-ip`, else `local`); excess gets 429 with `Retry-After`.
+- `PUT /api/investigations` is rate limited to 60 requests per minute per IP (see [which address counts](../README.md#request-limits)); excess gets 429 with `Retry-After`.
 - Until a first save succeeds, the browser sends saves one at a time (the cookie is HttpOnly, so the response field `workspace: created|existing` confirms it). Two quick first saves therefore share one workspace.
 - The in-memory fallback copy is kept only when a disk write fails.
 - Not supported: authentication, multi-user accounts, sharing a workspace, multi-device sync, deletion on the server (deleting only clears the browser copy), and durable storage on read-only or multi-instance serverless hosts (the in-memory fallback is per instance).

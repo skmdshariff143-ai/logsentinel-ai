@@ -7,11 +7,19 @@ import { SEV } from "@/lib/client/theme";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
 import { Empty } from "@/components/dashboard/ui";
+import type { RecordSaveState } from "@/hooks/useInvestigationStorage";
+
+/** Same labelling as the detail export: after a failed or conflicting save the stored time is not a save time. */
+export function compareExport(c: InvestigationCase, record: AnalystRecord | null, saveState?: RecordSaveState): string {
+  const unsaved = saveState === "failed" || saveState === "conflict";
+  return investigationToMarkdown(c, record && unsaved ? { ...record, updatedAt: "" } : record, null, { unsaved });
+}
 
 export default function CompareView({
   incidents,
   benignWindows,
   records,
+  saveStates,
   leftKey,
   rightKey,
   onChangeLeft,
@@ -23,6 +31,7 @@ export default function CompareView({
   incidents: InvestigationCase[];
   benignWindows: InvestigationCase[];
   records: Record<string, AnalystRecord>;
+  saveStates: Record<string, RecordSaveState>;
   leftKey: string;
   rightKey: string;
   onChangeLeft: (key: string) => void;
@@ -68,8 +77,7 @@ export default function CompareView({
   const { left, right, overlap } = comparison;
 
   const exportCase = (c: InvestigationCase) => {
-    const rec = records[c.caseKey] ?? null;
-    const md = investigationToMarkdown(c, rec);
+    const md = compareExport(c, records[c.caseKey] ?? null, saveStates[c.caseKey]);
     downloadBlob(`investigation-${safeName(c.id)}-${safeName(c.sourceIp)}.md`, md, "text/markdown;charset=utf-8");
   };
 

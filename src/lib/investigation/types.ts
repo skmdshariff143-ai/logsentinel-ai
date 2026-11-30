@@ -145,6 +145,8 @@ export interface InvestigationBrief {
   fallbackReason?: string;
   /** Present when the brief was built from account-and-window login links; absent on briefs saved by earlier versions. */
   linkBasis?: 'account-window';
+  /** Present when observed facts were computed in code; earlier Gemini briefs let the model write them. */
+  factsSource?: 'code';
   observedFacts: BriefObservation[];
   possibleInterpretation: BriefObservation[];
   missingEvidence: string[];

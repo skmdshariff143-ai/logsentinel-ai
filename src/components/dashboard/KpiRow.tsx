@@ -6,9 +6,11 @@ import { pct } from "@/lib/client/theme";
 // cases built from them. latencyMs is one measurement around the whole parse + detect batch.
 export default function KpiRow({
   summary,
+  inputLines,
   investigations,
 }: {
   summary: AnalysisSummary | null;
+  inputLines?: number;
   investigations: { incidents: number; benign: number } | null;
 }) {
   const s = summary;
@@ -17,7 +19,9 @@ export default function KpiRow({
     {
       label: "Parsed events",
       value: s ? s.total.toLocaleString() : "—",
-      sub: s ? `Log lines analyzed · format: ${s.format}` : waiting,
+      sub: s
+        ? `${inputLines === undefined ? "Log lines analyzed" : `From ${inputLines.toLocaleString()} input lines`} · format: ${s.format}`
+        : waiting,
       Icon: Activity,
       tone: "text-sky-400",
     },

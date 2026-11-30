@@ -33,9 +33,9 @@ function CopyButton({ text }: { text: string }) {
 }
 
 function engineLabel(r: PlaybookResponse) {
-  if (r.engine === "gemini") return `Engine: Gemini${r.model ? ` (${r.model})` : ""}`;
-  if (r.engine === "groq") return `Engine: Groq${r.model ? ` (${r.model})` : ""}`;
-  return "Engine: Offline MITRE Playbook";
+  if (r.engine === "offline") return "Engine: Offline MITRE Playbook (built-in template, no AI)";
+  const name = r.engine === "gemini" ? "Gemini" : "Groq";
+  return `Engine: ${name}${r.model ? ` (${r.model})` : ""} (AI-generated, not verified)`;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -61,28 +61,41 @@ export default function DetailDrawer({
   const hasKey = useSyncExternalStore(subscribeKey, () => getApiKey() !== "", () => false);
   const key = `${provider}:${hasKey ? "key" : "nokey"}:${e.id}`;
   const [, bump] = useReducer((n: number) => n + 1, 0);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLElement>(null);
   const pb = cache.get(key);
-  const failed = !pb && failedKey === key;
+  const failed = !pb && failure?.key === key;
 
   useEffect(() => {
     closeBtn.current?.focus();
-    const onKey = (k: KeyboardEvent) => k.key === "Escape" && onClose();
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key === "Escape") return onClose();
+      if (k.key !== "Tab" || !dialog.current) return;
+      const items = [...dialog.current.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input, select, textarea, [tabindex='0']")];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const outside = !dialog.current.contains(document.activeElement);
+      if (outside || document.activeElement === (k.shiftKey ? first : last)) {
+        k.preventDefault();
+        (k.shiftKey ? last : first).focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   useEffect(() => {
-    if (cache.has(key)) return;
+    if (!e.isThreat || cache.has(key)) return;
     let off = false;
     fetchPlaybook(e, provider)
       .then((r) => {
         cache.set(key, r);
         if (!off) bump();
       })
-      .catch(() => !off && setFailedKey(key));
+      .catch((err: unknown) => !off && setFailure({ key, message: err instanceof Error ? err.message : "" }));
     return () => {
       off = true;
     };
@@ -93,6 +106,7 @@ export default function DetailDrawer({
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/60" onClick={onClose}>
       <aside
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
@@ -125,7 +139,7 @@ export default function DetailDrawer({
           </pre>
         </Section>
 
-        <Section title="Why it was flagged">
+        <Section title={e.isThreat ? "Why it was flagged" : "Detection details (not flagged)"}>
           <div className="space-y-3 text-sm">
             <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3">
               <div className="mb-1 flex justify-between text-xs font-semibold text-sky-300">
@@ -171,14 +185,15 @@ export default function DetailDrawer({
           </div>
         </Section>
 
-        <Section title="MITRE ATT&CK playbook">
+        {e.isThreat && <Section title="MITRE ATT&CK playbook">
           {!p && !failed && <p role="status" className="text-sm text-slate-400">Generating playbook...</p>}
           {failed && (
             <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
               The playbook could not be generated. The detection data above is still valid.
+              {failure?.message && <p className="mt-1 text-xs">{failure.message}</p>}
               <button
                 onClick={() => {
-                  setFailedKey(null);
+                  setFailure(null);
                   setAttempt((a) => a + 1);
                 }}
                 className="mt-2 flex items-center gap-1 rounded border border-amber-500/50 px-2 py-1 text-xs hover:bg-amber-500/20"
@@ -236,7 +251,7 @@ export default function DetailDrawer({
               </div>
             </div>
           )}
-        </Section>
+        </Section>}
       </aside>
     </div>
   );

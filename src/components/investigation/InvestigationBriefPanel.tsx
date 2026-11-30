@@ -6,7 +6,9 @@ import { fetchInvestigationBrief } from "@/lib/client/api";
 import { formatReadableTimestamp } from "@/lib/investigation/builder";
 import { isEventId } from "@/lib/investigation/eventId";
 import { generateLocalInvestigationSummary } from "@/lib/investigation/localSummary";
-import type { InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
+import type { BriefObservation, InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
+
+const isAnomalyFact = (f: BriefObservation) => f.citations.some((c) => c.startsWith("metric:anomaly_score="));
 
 interface InvestigationBriefPanelProps {
   incident: InvestigationCase;
@@ -88,6 +90,7 @@ export default function InvestigationBriefPanel({
     );
   };
 
+  const legacyFacts = brief?.mode === "gemini" && brief.factsSource !== "code";
   return (
     <section
       aria-labelledby="investigation-brief-heading"
@@ -100,8 +103,8 @@ export default function InvestigationBriefPanel({
           </h3>
           <p className="mt-0.5 text-xs text-slate-400">
             {apiKeyAvailable
-              ? `Sends minimum structured, redacted evidence to Gemini with strict citation validation against ${incident.id}.`
-              : `No server API key detected — runs the local deterministic summary generator directly from redacted ${incident.id} evidence.`}
+              ? `A Gemini key is configured (reachability not checked). Sends structured, redacted ${incident.id} evidence to Gemini; if the call is unavailable, a local summary is shown. Observed facts are computed in code. For AI statements, event IDs are checked against this case and some pattern filters remove counts, other accounts and outcome claims; remaining AI text can still be wrong.`
+              : `No server Gemini key detected — runs the local deterministic summary generator directly from redacted ${incident.id} evidence.`}
           </p>
         </div>
 
@@ -193,9 +196,10 @@ export default function InvestigationBriefPanel({
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 text-emerald-400">
               <CheckCircle2 size={13} aria-hidden="true" />
-              Citation check: {brief.citationCheck.verifiedEventIds.length} event ID
-              {brief.citationCheck.verifiedEventIds.length === 1 ? "" : "s"} verified,{" "}
-              {brief.citationCheck.rejectedEventIds.length} rejected
+              Reference check: {brief.citationCheck.verifiedEventIds.length} event ID
+              {brief.citationCheck.verifiedEventIds.length === 1 ? "" : "s"} found in the evidence,{" "}
+              {brief.citationCheck.strippedStatements} rejected statement
+              {brief.citationCheck.strippedStatements === 1 ? "" : "s"}
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-slate-400">
@@ -214,10 +218,12 @@ export default function InvestigationBriefPanel({
           <div className="grid grid-cols-1 gap-3">
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-sky-300">
-                1. Observed Facts
+                {legacyFacts
+                  ? "1. Observed Facts (written by an earlier version, not verified)"
+                  : "1. Observed Facts (computed in code)"}
               </h4>
               <ul className="mt-2 space-y-2 text-xs leading-relaxed text-slate-200">
-                {brief.observedFacts.map((item, idx) => (
+                {brief.observedFacts.filter((f) => legacyFacts || !isAnomalyFact(f)).map((item, idx) => (
                   <li key={idx}>
                     <span>{item.statement}</span>
                     {renderCitations(item.citations)}
@@ -227,9 +233,32 @@ export default function InvestigationBriefPanel({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                Anomaly score: {incident.anomaly.maxScore}/100
+              </h4>
+              <p className="mt-1 text-xs text-slate-400">An unusualness score, not a probability of compromise.</p>
+              <ul className="mt-2 space-y-2 text-xs leading-relaxed text-slate-200">
+                {brief.observedFacts.filter((f) => !legacyFacts && isAnomalyFact(f)).map((item, idx) => (
+                  <li key={idx}>
+                    <span>{item.statement}</span>
+                    {renderCitations(item.citations)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-dashed border-amber-500/40 bg-slate-950/60 p-3.5">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-sky-300">
                 2. Possible Interpretation
               </h4>
+              <p className="mt-1 text-xs text-amber-200">
+                {brief.mode === "gemini"
+                  ? "AI interpretation — not verified fact"
+                  : "Rule-based interpretation (no AI) — not verified fact"}
+              </p>
+              {brief.possibleInterpretation.length === 0 && (
+                <p className="mt-2 text-xs text-slate-500">No interpretation passed the reference checks.</p>
+              )}
               <ul className="mt-2 space-y-2 text-xs leading-relaxed text-slate-300">
                 {brief.possibleInterpretation.map((item, idx) => (
                   <li key={idx}>
@@ -263,6 +292,17 @@ export default function InvestigationBriefPanel({
                 </ul>
               </div>
             </div>
+
+            {brief.mode === "gemini" && (
+              <p className="text-xs text-slate-400">
+                Sections 3 and 4 list code-generated items first. Any items after them are AI suggestions, not verified
+                fact.
+              </p>
+            )}
+            <p className="text-xs text-slate-400">
+              Analyst decision: recorded separately in the status and disposition controls on this screen. The brief
+              never changes it.
+            </p>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { analyzeAnomalies } from './anomalyEngine';
 import { fuse } from './fusion';
-import { parseLogs } from './parser';
+import { importLogs } from './parser';
 import { buildIpContext, evaluateRules } from './ruleEngine';
 import type { AnalysisResult, AnalysisSummary, DetectionEvent, FusionMode, LogFormat } from './types';
 
@@ -79,7 +79,7 @@ function summarize(events: DetectionEvent[], latencyMs: number): AnalysisSummary
 
 export function analyzeLogs(text: string, opts: { mode?: FusionMode; referenceYear?: number } = {}): AnalysisResult {
   const t0 = performance.now();
-  const logs = parseLogs(text, opts.referenceYear);
+  const { logs, report } = importLogs(text, opts.referenceYear);
   const ctx = buildIpContext(logs);
   const anomalies = analyzeAnomalies(logs);
   const events: DetectionEvent[] = logs.map((log, i) => {
@@ -87,5 +87,5 @@ export function analyzeLogs(text: string, opts: { mode?: FusionMode; referenceYe
     const f = fuse(rule, anomalies[i], opts.mode);
     return { id: log.id, log, rule, anomaly: anomalies[i], ...f };
   });
-  return { events, summary: summarize(events, performance.now() - t0) };
+  return { events, summary: summarize(events, performance.now() - t0), importReport: report };
 }

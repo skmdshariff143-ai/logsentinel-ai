@@ -4,6 +4,7 @@ import { ArrowRight, GitCompare, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { AnalystRecord, InvestigationCase } from "@/lib/investigation/types";
 import { SEV } from "@/lib/client/theme";
 import { Empty } from "@/components/dashboard/ui";
+import { DEFAULT_QUEUE_VIEW, filterCases, type QueueView } from "@/lib/investigation/filters";
 
 function PriorityLabel({ priority, riskScore }: { priority: InvestigationCase["priority"]; riskScore: number }) {
   return (
@@ -13,6 +14,8 @@ function PriorityLabel({ priority, riskScore }: { priority: InvestigationCase["p
     </span>
   );
 }
+
+const BENIGN_CAP = 8;
 
 export default function InvestigationQueue({
   incidents,
@@ -26,6 +29,8 @@ export default function InvestigationQueue({
   onOpenCase,
   onLoadSample,
   hasResult,
+  view,
+  onViewChange,
 }: {
   incidents: InvestigationCase[];
   benignWindows: InvestigationCase[];
@@ -38,6 +43,8 @@ export default function InvestigationQueue({
   onOpenCase: (c: InvestigationCase) => void;
   onLoadSample: () => void;
   hasResult: boolean;
+  view: QueueView;
+  onViewChange: (next: QueueView) => void;
 }) {
   if (!hasResult) {
     return (
@@ -59,6 +66,10 @@ export default function InvestigationQueue({
     );
   }
 
+  const filtering = view.q.trim() !== "";
+  const shownIncidents = filterCases(incidents, view.q);
+  const matchedBenign = filterCases(benignWindows, view.q);
+  const shownBenign = view.allBenign ? matchedBenign : matchedBenign.slice(0, BENIGN_CAP);
   const topIncident = incidents[0] ?? null;
   const topBenign = benignWindows[0] ?? null;
   const allByKey = new Map([...incidents, ...benignWindows].map((c) => [c.caseKey, c]));
@@ -66,8 +77,36 @@ export default function InvestigationQueue({
 
   return (
     <div className="space-y-6">
-      {/* Top-ranked incident spotlight — immediately visible */}
-      {topIncident ? (
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <input
+            type="search"
+            value={view.q}
+            onChange={(e) => onViewChange({ ...view, q: e.target.value })}
+            aria-label="Search investigations"
+            data-testid="queue-search"
+            placeholder="Search account, source IP, rule ID, event ID or case ID (INC-01)"
+            className="min-h-11 min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 text-sm"
+          />
+          {filtering && (
+            <button
+              type="button"
+              onClick={() => onViewChange(DEFAULT_QUEUE_VIEW)}
+              data-testid="queue-reset"
+              className="min-h-11 whitespace-nowrap rounded-md border border-slate-700 px-3 text-sm text-slate-200 hover:border-sky-500"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        <p role="status" data-testid="queue-count" className="break-words text-xs text-slate-400">
+          Showing {shownIncidents.length} of {incidents.length} investigations and {matchedBenign.length} of {benignWindows.length} benign windows
+          {filtering ? ` (filtered by “${view.q.trim()}”)` : ""}
+        </p>
+      </div>
+
+      {/* Top-ranked incident spotlight — immediately visible, hidden while searching */}
+      {filtering ? null : topIncident ? (
         <section
           aria-labelledby="top-incident-heading"
           className="rounded-xl border border-slate-700/80 bg-slate-900/90 p-5"
@@ -201,8 +240,12 @@ export default function InvestigationQueue({
           <span className="text-xs text-slate-400">Ordered by risk score, priority, and linked login after failures</span>
         </div>
 
-        {incidents.length === 0 ? (
-          <Empty>No incidents entered the threat queue for this dataset.</Empty>
+        {shownIncidents.length === 0 ? (
+          <Empty>
+            {incidents.length === 0
+              ? "No incidents entered the threat queue for this dataset."
+              : `No investigations match “${view.q.trim()}”. Try an account, source IP, rule ID, event ID or case ID, or reset the search.`}
+          </Empty>
         ) : (
           <>
             {/* Desktop table */}
@@ -221,7 +264,7 @@ export default function InvestigationQueue({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
-                  {incidents.map((inc) => {
+                  {shownIncidents.map((inc) => {
                     const rec = records[inc.caseKey];
                     const checked = compareIds.includes(inc.caseKey);
                     const disabledCheck = !checked && compareIds.length >= 2;
@@ -297,7 +340,7 @@ export default function InvestigationQueue({
 
             {/* Mobile stacked cards */}
             <div className="space-y-3 md:hidden">
-              {incidents.map((inc) => {
+              {shownIncidents.map((inc) => {
                 const rec = records[inc.caseKey];
                 const checked = compareIds.includes(inc.caseKey);
                 const disabledCheck = !checked && compareIds.length >= 2;
@@ -364,13 +407,30 @@ export default function InvestigationQueue({
           </span>
         </div>
 
-        {benignWindows.length === 0 ? (
+        {matchedBenign.length > BENIGN_CAP && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span>
+              Benign list: showing {shownBenign.length} of {matchedBenign.length}
+              {filtering ? " matching" : ""} windows
+            </span>
+            <button
+              type="button"
+              aria-expanded={view.allBenign}
+              onClick={() => onViewChange({ ...view, allBenign: !view.allBenign })}
+              className="min-h-11 rounded-md border border-slate-700 px-3 text-slate-200 hover:border-sky-500"
+            >
+              {view.allBenign ? `Show first ${BENIGN_CAP}` : `Show all ${matchedBenign.length}`}
+            </button>
+          </div>
+        )}
+
+        {matchedBenign.length === 0 ? (
           <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-xs text-slate-400">
-            No benign activity windows were present in this dataset.
+            {benignWindows.length === 0 ? "No benign activity windows were present in this dataset." : "No benign windows match this search."}
           </p>
         ) : (
           <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/50">
-            {benignWindows.slice(0, 8).map((ben) => {
+            {shownBenign.map((ben) => {
               const rec = records[ben.caseKey];
               const checked = compareIds.includes(ben.caseKey);
               const disabledCheck = !checked && compareIds.length >= 2;

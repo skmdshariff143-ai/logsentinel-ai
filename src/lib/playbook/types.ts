@@ -9,7 +9,6 @@ export interface PlaybookInput {
   username?: string;
   ruleIds?: string[];
   triggers?: string[];
-  raw?: string;
 }
 
 export interface Playbook {

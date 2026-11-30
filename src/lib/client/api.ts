@@ -1,5 +1,5 @@
 import type { AnalysisResult, DetectionEvent } from "@/lib/detection/types";
-import { buildRedactedEvidence } from "@/lib/investigation/localSummary";
+import { buildRedactedEvidence, redactSensitiveText } from "@/lib/investigation/localSummary";
 import type { InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
 import type { PlaybookInput, PlaybookResponse } from "@/lib/playbook/types";
 import { getApiKey } from "./apikey";
@@ -11,8 +11,10 @@ async function errorOf(res: Response): Promise<string> {
     const j = await res.json();
     if (j && typeof j.error === "string") return j.error;
   } catch {
-    /* non-JSON body */
+    /* non-JSON body: the hosting platform or a proxy answered, not the app */
   }
+  if (res.status === 413) return "The request was larger than the hosting platform or server accepts (413).";
+  if (res.status === 429) return "Too many requests (429). Try again later.";
   return `Request failed (${res.status})`;
 }
 
@@ -26,17 +28,17 @@ export async function analyzeText(text: string): Promise<AnalysisResult> {
   return res.json();
 }
 
+// The raw log line is not sent on this path; free-text fields are redacted before leaving the browser.
 export function toPlaybookInput(e: DetectionEvent): PlaybookInput {
   return {
     category: e.category,
-    ip: e.log.ip,
+    ip: e.log.ip && e.log.ip.slice(0, 64),
     severity: e.severity,
     riskScore: e.riskScore,
-    path: e.log.path,
-    username: e.log.username,
-    ruleIds: e.rule.matches.map((m) => m.ruleId),
-    triggers: e.anomaly.triggers,
-    raw: e.log.raw.slice(0, 500),
+    path: e.log.path && redactSensitiveText(e.log.path, 300),
+    username: e.log.username && redactSensitiveText(e.log.username, 64),
+    ruleIds: e.rule.matches.slice(0, 10).map((m) => m.ruleId.slice(0, 32)),
+    triggers: e.anomaly.triggers.slice(0, 10).map((t) => redactSensitiveText(t, 150)),
   };
 }
 
@@ -71,12 +73,7 @@ export interface HealthResponse {
   ai?: {
     configuredEngine: "gemini" | "groq" | "offline";
     model: string | null;
-    probeOk: boolean;
-    offlineFallbackActive: boolean;
     statusLabel: string;
-    reason?: string;
-    checkedAt: string;
-    cached: boolean;
   };
 }
 

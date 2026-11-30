@@ -17,15 +17,15 @@ describe('analyzeLogs', () => {
     ];
     const r = analyzeLogs(lines.join('\r\n'));
     const s = r.summary;
-    expect(s.total).toBe(4);
+    expect(s.total).toBe(3); // 'junk' is skipped, not analysed
     expect(s.format).toBe('apache');
     expect(s.threats).toBe(2);
-    expect(s.threatRate).toBeCloseTo(0.5);
-    expect(s.critical + s.high + s.medium + s.low + s.benign).toBe(4);
+    expect(s.threatRate).toBeCloseTo(2 / 3);
+    expect(s.critical + s.high + s.medium + s.low + s.benign).toBe(3);
     expect(s.byCategory['SQL Injection']).toBe(1);
     expect(s.topIps[0]).toMatchObject({ ip: '2.2.2.2', count: 2 });
     expect(s.timeline.length).toBeGreaterThan(0);
-    expect(s.timeline.reduce((a, b) => a + b.attacks + b.benign, 0)).toBe(3); // unparseable line has no timestamp;
+    expect(s.timeline.reduce((a, b) => a + b.attacks + b.benign, 0)).toBe(3);
     expect(s.latencyMs).toBeGreaterThanOrEqual(0);
   });
   it('detects ssh format and compromise', () => {

@@ -15,6 +15,7 @@ import type {
 } from "@/lib/investigation/types";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
+import { defaultAnalystRecord } from "@/hooks/useInvestigationStorage";
 import InvestigationBriefPanel from "./InvestigationBriefPanel";
 import StatusDispositionControls, { type SaveIndicatorState } from "./StatusDispositionControls";
 
@@ -31,6 +32,27 @@ const LINK_STATUS_CLASS: Record<LoginLinkStatus, string> = {
 };
 const MAX_LINKS_SHOWN = 6;
 const MAX_REFS_SHOWN = 8;
+
+/**
+ * What to auto-save when a brief arrives: the brief on top of the latest saved record, never with unsaved status,
+ * disposition or note. Null after a failed or conflicting save, so the brief cannot re-send that record.
+ */
+export function briefSaveRecord(
+  caseKey: string,
+  latest: AnalystRecord | null,
+  saveState: SaveIndicatorState,
+  brief: InvestigationBrief,
+): AnalystRecord | null {
+  if (saveState === "failed" || saveState === "conflict") return null;
+  return { ...(latest ?? defaultAnalystRecord(caseKey)), brief };
+}
+
+/** Where Tab must wrap to among the dialog's focusable elements; null lets the browser move focus. */
+export function trapTabIndex(count: number, index: number, shift: boolean): number | null {
+  if (count === 0) return null;
+  if (shift) return index <= 0 ? count - 1 : null;
+  return index < 0 || index === count - 1 ? 0 : null;
+}
 
 export default function InvestigationDetail({
   incident,
@@ -62,16 +84,15 @@ export default function InvestigationDetail({
   const [saving, setSaving] = useState(false);
   const [brief, setBrief] = useState<InvestigationBrief | null>(record?.brief ?? null);
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(initialEventId ?? null);
+  const [briefUnsaved, setBriefUnsaved] = useState(false);
+  // A brief can resolve long after the click; this holds what is current then, and null once the dialog is gone
+  const latest = useRef<{ record: AnalystRecord | null; saveState: SaveIndicatorState } | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLElement>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     closeBtn.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   useEffect(
@@ -81,11 +102,46 @@ export default function InvestigationDetail({
     [],
   );
 
+  useEffect(() => {
+    latest.current = { record, saveState };
+    return () => {
+      latest.current = null;
+    };
+  }, [record, saveState]);
+
   const normalizedDisposition = disposition.trim() || "Unreviewed";
   const dirty =
+    briefUnsaved ||
     status !== (record?.status ?? "New") ||
     normalizedDisposition !== (record?.disposition ?? "Unreviewed") ||
     note !== (record?.note ?? "");
+  const saveProblem = saveState === "failed" || saveState === "conflict";
+
+  const confirmDiscard = useCallback(
+    () => !dirty || window.confirm("Discard unsaved changes to this investigation?"),
+    [dirty],
+  );
+  const requestClose = useCallback(() => {
+    if (confirmDiscard()) onClose();
+  }, [confirmDiscard, onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") requestClose();
+      if (e.key !== "Tab" || !dialog.current) return;
+      const items = [
+        ...dialog.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      const target = trapTabIndex(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+      if (target === null) return;
+      e.preventDefault();
+      items[target].focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [requestClose]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -99,6 +155,7 @@ export default function InvestigationDetail({
         ...(brief ? { brief } : {}),
       };
       setDisposition(normalizedDisposition);
+      setBriefUnsaved(false);
       await onSaveRecord(next);
     } finally {
       setSaving(false);
@@ -106,16 +163,12 @@ export default function InvestigationDetail({
   };
 
   const handleBriefGenerated = async (generated: InvestigationBrief) => {
+    // shortcut: a brief that resolves after the dialog closed is dropped; keep pending briefs in the storage hook if analysts need them
+    if (!latest.current) return;
     setBrief(generated);
-    // Persist brief alongside current analyst record without altering analyst's status/disposition/note
-    await onSaveRecord({
-      caseKey: incident.caseKey,
-      status,
-      disposition: normalizedDisposition,
-      note,
-      updatedAt: record?.updatedAt ?? new Date().toISOString(),
-      brief: generated,
-    });
+    const next = briefSaveRecord(incident.caseKey, latest.current.record, latest.current.saveState, generated);
+    setBriefUnsaved(!next);
+    if (next) await onSaveRecord(next);
   };
 
   const handleExportMarkdown = () => {
@@ -124,10 +177,11 @@ export default function InvestigationDetail({
       status,
       disposition: normalizedDisposition,
       note,
-      updatedAt: record?.updatedAt ?? new Date().toISOString(),
+      // After a failed save the stored time belongs to the attempt, not to a save
+      updatedAt: saveProblem ? "" : (record?.updatedAt ?? ""),
       ...(brief ? { brief } : {}),
     };
-    const md = investigationToMarkdown(incident, currentRecord, brief);
+    const md = investigationToMarkdown(incident, currentRecord, brief, { unsaved: dirty || saveProblem });
     const fileName = `investigation-${safeName(incident.id)}-${safeName(incident.sourceIp)}.md`;
     downloadBlob(fileName, md, "text/markdown;charset=utf-8");
   };
@@ -152,8 +206,9 @@ export default function InvestigationDetail({
   }, [initialEventId, flashRow]);
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/70" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/70" onClick={requestClose}>
       <aside
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="investigation-detail-title"
@@ -186,7 +241,7 @@ export default function InvestigationDetail({
           <button
             ref={closeBtn}
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close investigation details"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
@@ -207,7 +262,9 @@ export default function InvestigationDetail({
           {onCompare && (
             <button
               type="button"
-              onClick={() => onCompare(incident.caseKey)}
+              onClick={() => {
+                if (confirmDiscard()) onCompare(incident.caseKey);
+              }}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:border-sky-500 hover:bg-slate-800"
             >
               <GitCompare size={14} aria-hidden="true" />
@@ -254,7 +311,7 @@ export default function InvestigationDetail({
                 Stored independently of engine priority and AI brief text. Preserved across refresh, restart, and file re-import.
               </p>
             </div>
-            {record?.updatedAt ? (
+            {record?.updatedAt && !saveProblem ? (
               <span className="text-xs text-slate-500">Last saved: {formatReadableTimestamp(record.updatedAt)}</span>
             ) : null}
           </div>
@@ -284,7 +341,7 @@ export default function InvestigationDetail({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-500">
-              {dirty ? "Unsaved changes" : "All analyst changes saved"}
+              {dirty ? "Unsaved changes" : saveProblem || saveState === "saving" ? "" : "All analyst changes saved"}
             </span>
             <button
               type="button"
@@ -297,6 +354,13 @@ export default function InvestigationDetail({
             </button>
           </div>
         </section>
+
+        {briefUnsaved && (
+          <p role="alert" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            The new investigation brief is not saved because the last save failed or conflicted. Use “Save analyst
+            record” to save it with your record.
+          </p>
+        )}
 
         {/* Why these events are linked */}
         {(incident.loginLinks.length > 0 || incident.legacyAssociation) && (
@@ -475,7 +539,7 @@ export default function InvestigationDetail({
               <FileText size={15} className="text-sky-400" aria-hidden="true" />
               Ordered Event Evidence ({incident.events.length})
             </h3>
-            <span className="text-xs text-slate-400">Original event IDs match timeline, comparison, brief, and export</span>
+            <span className="text-xs text-slate-400">Event IDs come from original line numbers and match across comparison, brief, Markdown, CSV and PDF</span>
           </div>
 
           <div className="scroll-thin overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/50">

@@ -7,24 +7,18 @@ type Health = "checking" | "online" | "offline";
 
 export default function Header({
   health,
-  geminiConfigured,
   aiHealth,
   onLoadSample,
   loading,
 }: {
   health: Health;
-  geminiConfigured: boolean;
   aiHealth?: HealthResponse["ai"] | null;
   onLoadSample: () => void;
   loading: boolean;
 }) {
   const statusLabel =
     health === "online"
-      ? aiHealth
-        ? `Engine ready · ${aiHealth.statusLabel}`
-        : geminiConfigured
-          ? "Engine ready · Gemini configured on server"
-          : "Engine ready · offline fallback active"
+      ? (aiHealth?.statusLabel ?? "local engine ready")
       : health === "offline"
         ? "API offline · offline fallback active"
         : "Checking engine...";
@@ -42,7 +36,7 @@ export default function Header({
         <p
           className="hidden truncate text-xs text-slate-400 md:block"
           role="status"
-          title={aiHealth?.reason ?? undefined}
+          title="Configuration only. If an AI call fails or the server AI budget is spent, a local fallback is shown with the reason."
         >
           {statusLabel}
         </p>

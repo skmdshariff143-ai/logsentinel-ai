@@ -33,11 +33,10 @@ describe('parser', () => {
     expect(r[1].username).toBe('bob');
     expect(r[3]).toMatchObject({ username: 'dev', ip: '10.0.0.3' });
   });
-  it('keeps malformed lines as unknown, skips blanks, never throws', () => {
-    const r = parseLogs('garbage line\n\n   \n\u0000\u0001 weird "" ]]\n');
-    expect(r).toHaveLength(2);
-    expect(r[0]).toMatchObject({ format: 'unknown', raw: 'garbage line', ip: null, timestamp: null, lineNo: 1 });
-    expect(r[1].lineNo).toBe(4);
+  it('skips malformed and blank lines, keeping physical line numbers, never throws', () => {
+    const r = parseLogs(`garbage line\n\n   \n\u0000\u0001 weird "" ]]\n${apache('1.2.3.4', '/')}\n`);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ id: 0, lineNo: 5, format: 'apache' });
   });
   it('handles CRLF', () => {
     const r = parseLogs(apache('1.1.1.1', '/a') + '\r\n' + apache('1.1.1.2', '/b') + '\r\n');

@@ -9,6 +9,11 @@ import {
 export const LS_RECORDS_KEY = 'logsentinel.investigations.v1';
 export const LS_ACTIVE_SESSION_KEY = 'logsentinel.activeSession.v1';
 
+export const SESSION_NOT_RESTORED =
+  'This upload was too large to keep across refresh; re-import the file — saved notes will reattach';
+// localStorage holds about 5M characters per origin; leave room for analyst notes and scan history
+const MAX_SESSION_CHARS = 3_000_000;
+
 export interface ActiveSession {
   source: string;
   isSynthetic: boolean;
@@ -214,17 +219,40 @@ export async function saveAnalystRecord(record: AnalystRecord): Promise<SaveOutc
 export function saveActiveSession(session: ActiveSession): void {
   if (!hasBrowserStorage()) return;
   try {
-    // Store up to 500 events to stay well within localStorage quota
-    const trimmed: ActiveSession = {
+    // Dropped first so a failed write can never leave an older session to come back
+    window.localStorage.removeItem(LS_ACTIVE_SESSION_KEY);
+    const report = session.result.importReport;
+    const full: ActiveSession = {
       ...session,
       result: {
-        summary: session.result.summary,
-        events: session.result.events.slice(0, 500),
+        ...session.result,
+        // Skipped-line text is raw upload content: counts persist, previews stay in memory
+        importReport: report && { ...report, skippedPreview: [] },
       },
     };
-    window.localStorage.setItem(LS_ACTIVE_SESSION_KEY, JSON.stringify(trimmed));
+    const json = JSON.stringify(full);
+    // All events or none: a partial restore would show counts that disagree with the visible cases
+    if (json.length <= MAX_SESSION_CHARS) {
+      try {
+        window.localStorage.setItem(LS_ACTIVE_SESSION_KEY, json);
+        return;
+      } catch {
+        /* over quota: fall through to the marker */
+      }
+    }
+    window.localStorage.setItem(LS_ACTIVE_SESSION_KEY, JSON.stringify({ source: session.source, notRestored: true }));
   } catch {
     /* ignore quota errors */
+  }
+}
+
+/** Why a stored session cannot be restored, or null when there is nothing to explain. */
+export function loadActiveSessionNotice(): string | null {
+  if (!hasBrowserStorage() || loadActiveSession()) return null;
+  try {
+    return window.localStorage.getItem(LS_ACTIVE_SESSION_KEY) ? SESSION_NOT_RESTORED : null;
+  } catch {
+    return null;
   }
 }
 
@@ -237,7 +265,8 @@ export function loadActiveSession(): ActiveSession | null {
     if (!parsed || typeof parsed.source !== 'string' || !parsed.result?.events || !parsed.result?.summary) {
       return null;
     }
-    return parsed;
+    // Earlier versions stored only the first 500 events beside the full summary
+    return parsed.result.events.length === parsed.result.summary.total ? parsed : null;
   } catch {
     return null;
   }

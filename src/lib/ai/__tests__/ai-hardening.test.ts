@@ -27,7 +27,6 @@ import {
   getGeminiModel,
   getGroqModel,
 } from '../config';
-import { checkAiHealth, HEALTH_CACHE_TTL_MS, resetHealthProbeCache } from '../health';
 import { createRateLimiter, extractClientIp } from '../rateLimit';
 import { GET as healthGet } from '@/app/api/health/route';
 
@@ -99,11 +98,10 @@ describe('shared AI config (src/lib/ai/config.ts)', () => {
   });
 });
 
-describe('AI health probe and GET /api/health (10-minute cache)', () => {
+describe('AI health and GET /api/health (configuration only)', () => {
   beforeEach(() => {
     geminiGenerate.mockReset();
     groqCreate.mockReset();
-    resetHealthProbeCache();
     vi.stubEnv('GEMINI_API_KEY', '');
     vi.stubEnv('GROQ_API_KEY', '');
     vi.stubEnv('GEMINI_MODEL', '');
@@ -111,56 +109,20 @@ describe('AI health probe and GET /api/health (10-minute cache)', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it('reports offline fallback active with zero network calls when no keys are configured', async () => {
+  it.each([
+    ['', '', 'offline', null, 'local engine ready · no AI key configured'],
+    ['AIza_test', '', 'gemini', DEFAULT_GEMINI_MODEL, 'local engine ready · Gemini key configured (reachability not checked)'],
+    ['', 'gsk_test', 'groq', DEFAULT_GROQ_MODEL, 'local engine ready · Groq key configured (reachability not checked)'],
+  ])('reports configuration without calling a provider (%s/%s)', async (gemini, groq, engine, model, statusLabel) => {
+    vi.stubEnv('GEMINI_API_KEY', gemini);
+    vi.stubEnv('GROQ_API_KEY', groq);
     const res = await healthGet();
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.status).toBe('ok');
-    expect(body.providers).toEqual({ gemini: false, groq: false });
-    expect(body.ai.configuredEngine).toBe('offline');
-    expect(body.ai.probeOk).toBe(false);
-    expect(body.ai.offlineFallbackActive).toBe(true);
-    expect(body.ai.statusLabel).toBe('offline fallback active');
+    const providers = { gemini: Boolean(gemini), groq: Boolean(groq) };
+    expect(body).toEqual({ status: 'ok', providers, ai: { configuredEngine: engine, model, providers, statusLabel } });
     expect(geminiGenerate).not.toHaveBeenCalled();
     expect(groqCreate).not.toHaveBeenCalled();
-  });
-
-  it('caches a successful Gemini test call for 10 minutes and refreshes after TTL', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'AIza_live_test');
-    geminiGenerate.mockResolvedValue({ text: 'OK' });
-
-    const t0 = 1_700_000_000_000;
-    const first = await checkAiHealth({ now: t0 });
-    expect(first.configuredEngine).toBe('gemini');
-    expect(first.model).toBe(DEFAULT_GEMINI_MODEL);
-    expect(first.probeOk).toBe(true);
-    expect(first.offlineFallbackActive).toBe(false);
-    expect(first.cached).toBe(false);
-    expect(geminiGenerate).toHaveBeenCalledTimes(1);
-
-    // 5 minutes later -> served from cache without another SDK call
-    const second = await checkAiHealth({ now: t0 + 5 * 60 * 1000 });
-    expect(second.probeOk).toBe(true);
-    expect(second.cached).toBe(true);
-    expect(geminiGenerate).toHaveBeenCalledTimes(1);
-
-    // After 10-minute TTL -> probes again
-    const third = await checkAiHealth({ now: t0 + HEALTH_CACHE_TTL_MS + 1 });
-    expect(third.cached).toBe(false);
-    expect(geminiGenerate).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports offline fallback active when probe fails with 429/RESOURCE_EXHAUSTED or 404', async () => {
-    vi.stubEnv('GEMINI_API_KEY', 'AIza_quota_key');
-    geminiGenerate.mockRejectedValue(Object.assign(new Error('RESOURCE_EXHAUSTED'), { status: 429 }));
-
-    const res = await healthGet();
-    const body = await res.json();
-    expect(body.ai.configuredEngine).toBe('gemini');
-    expect(body.ai.probeOk).toBe(false);
-    expect(body.ai.offlineFallbackActive).toBe(true);
-    expect(body.ai.statusLabel).toBe('offline fallback active');
-    expect(body.ai.reason).toBe('Gemini quota reached, showing local evidence summary');
   });
 });
 

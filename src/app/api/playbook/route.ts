@@ -1,3 +1,4 @@
+import { readCappedBody } from '../../../lib/http/readCappedBody';
 import { playbookRateLimiter, rateLimitResponse } from '../../../lib/ai/rateLimit';
 import { generatePlaybook } from '../../../lib/playbook/llm';
 import type { AttackCategory, Severity } from '../../../lib/detection/types';
@@ -25,9 +26,13 @@ function toInput(e: unknown): PlaybookInput | null {
     username: str(o.username, 100),
     ruleIds: strList(o.ruleIds, 10, 32),
     triggers: strList(o.triggers, 10, 200),
-    raw: str(o.raw, 2000),
   };
 }
+
+// Largest input toPlaybookInput can build: ip 64 + path 300 + username 64 + 10 rule IDs x 32 + 10 triggers x 150
+// = 2,248 UTF-16 units at <= 6 JSON bytes each = 13.5 KB, plus under 0.5 KB of keys. Measured (body-caps.test.ts):
+// worst case 13,707 bytes (multibyte 6,963). 32 KiB leaves over 25% headroom.
+export const MAX_PLAYBOOK_BODY_BYTES = 32 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
   const rl = playbookRateLimiter.check(request);
@@ -37,7 +42,11 @@ export async function POST(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
+    const raw = await readCappedBody(request, MAX_PLAYBOOK_BODY_BYTES);
+    if (raw === null) {
+      return Response.json({ error: 'The playbook request is too large for the server to accept.' }, { status: 413 });
+    }
+    body = JSON.parse(raw);
   } catch {
     return Response.json({ error: 'Request body must be valid JSON' }, { status: 400 });
   }

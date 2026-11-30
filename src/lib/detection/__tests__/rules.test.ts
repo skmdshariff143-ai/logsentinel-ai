@@ -134,8 +134,10 @@ describe('ReDoS and size bounds', () => {
     expect(run('/p?q=1 union/**/select 1').r.events[0].rule.matches.map((m) => m.ruleId)).toContain('SQLI-001');
     expect(run('/p?q=1 union/* a ** b */all/**/select 1').r.events[0].rule.matches.map((m) => m.ruleId)).toContain('SQLI-001');
   });
-  it('truncates over-long lines', () => {
+  it('truncates over-long lines and says why a cut line was skipped', () => {
     const r = analyzeLogs(apache('1.2.3.4', '/' + 'a'.repeat(20000)));
-    expect(r.events[0].log.raw.length).toBeLessThanOrEqual(8000);
+    expect(r.events).toEqual([]);
+    expect(r.importReport).toMatchObject({ truncatedLines: 1, skipped: 1 });
+    expect(r.importReport!.skippedPreview[0].reason).toBe('Longer than 8,000 characters and not recognised after being cut');
   });
 });
