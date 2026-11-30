@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "evaluate": "tsx scripts/evaluate.ts"
+    "evaluate": "tsx scripts/evaluate.ts",
+    "evaluate:incidents": "tsx scripts/evaluate-incidents.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

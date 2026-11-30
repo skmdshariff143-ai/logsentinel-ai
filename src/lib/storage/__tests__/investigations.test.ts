@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearLocalAnalystRecords,
   LS_RECORDS_KEY,
@@ -7,6 +7,7 @@ import {
   parseLocalAnalystRecords,
   readLocalAnalystRecords,
   removeLocalAnalystRecord,
+  saveAnalystRecord,
   upsertLocalAnalystRecord,
 } from '../investigations';
 import type { AnalystRecord } from '@/lib/investigation/types';
@@ -155,5 +156,92 @@ describe('localStorage investigation state persistence', () => {
     );
     expect(merged[key].status).toBe('Closed');
     expect(merged[key].note).toBe('Newer local note');
+  });
+});
+
+describe('saveAnalystRecord save states and ordering', () => {
+  const originalWindow = globalThis.window;
+  const base: AnalystRecord = {
+    caseKey: 'case-1',
+    status: 'New',
+    disposition: 'Unreviewed',
+    note: '',
+    updatedAt: '',
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: createMockLocalStorage() },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true, writable: true });
+  });
+
+  const json = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+
+  it('reports saved when the server persisted the record', async () => {
+    vi.stubGlobal('fetch', (_u: string, init: RequestInit) =>
+      json({ record: JSON.parse(String(init.body)).record, persistedToDisk: true }),
+    );
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('saved');
+  });
+
+  it('reports browser-only when the server did not persist or is unreachable', async () => {
+    vi.stubGlobal('fetch', (_u: string, init: RequestInit) =>
+      json({ record: JSON.parse(String(init.body)).record, persistedToDisk: false }),
+    );
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('browser-only');
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    expect((await saveAnalystRecord({ ...base, note: 'b' })).state).toBe('browser-only');
+  });
+
+  it('reports failed when the server rejects the record or nothing could be stored', async () => {
+    vi.stubGlobal('fetch', () => json({ error: 'too big' }, 413));
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('failed');
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: { ...createMockLocalStorage(), setItem: () => { throw new Error('quota'); } } },
+      configurable: true,
+      writable: true,
+    });
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    expect((await saveAnalystRecord({ ...base, note: 'b' })).state).toBe('failed');
+  });
+
+  it('reports conflict, not saved, when the server holds a newer record, and keeps the local edit', async () => {
+    const newer = { ...base, note: 'server copy', updatedAt: '2999-01-01T00:00:00.000Z' };
+    vi.stubGlobal('fetch', () => json({ record: newer, persistedToDisk: true, stale: true }));
+    const out = await saveAnalystRecord({ ...base, note: 'my edit' });
+    expect(out.state).toBe('conflict');
+    expect(out.conflictAt).toBe(newer.updatedAt);
+    expect(out.record.note).toBe('my edit');
+    expect(readLocalAnalystRecords()['case-1'].note).toBe('my edit');
+  });
+
+  it('reports browser-only when the server refuses a new workspace (503)', async () => {
+    vi.stubGlobal('fetch', () => json({ error: 'Server workspace limit reached' }, 503));
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('browser-only');
+  });
+
+  it('a late response for an older save never overwrites a newer local note', async () => {
+    let releaseOld!: () => void;
+    const gate = new Promise<void>((r) => { releaseOld = r; });
+    vi.stubGlobal('fetch', async (_u: string, init: RequestInit) => {
+      const rec = JSON.parse(String(init.body)).record as AnalystRecord;
+      if (rec.note === 'old') await gate;
+      return new Response(JSON.stringify({ record: rec, persistedToDisk: true, workspace: 'existing' }), { status: 200 });
+    });
+    await saveAnalystRecord({ ...base, note: 'warm-up' });
+    const oldSave = saveAnalystRecord({ ...base, note: 'old' });
+    await new Promise((r) => setTimeout(r, 5));
+    await saveAnalystRecord({ ...base, note: 'new' });
+    releaseOld();
+    await oldSave;
+    expect(readLocalAnalystRecords()['case-1'].note).toBe('new');
   });
 });

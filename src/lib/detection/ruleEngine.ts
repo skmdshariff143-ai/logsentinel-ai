@@ -11,6 +11,9 @@ export interface IpContext {
 export type IpContextMap = Map<string, IpContext>;
 
 const BRUTE_WINDOW_MS = 60_000;
+// Failures count toward a login link only if they precede the success by at most this long. 60s (BRUTE_WINDOW_MS) is
+// too tight for a human retrying after a burst; 15 min covers a burst plus manual retries without spanning unrelated sessions.
+export const SSH_LINK_WINDOW_MS = 15 * 60_000;
 const BRUTE_IN_WINDOW = 5;
 const BRUTE_TOTAL = 10;
 const STUFFING_USERS = 4;
@@ -135,7 +138,7 @@ export function evaluateRules(log: ParsedLog, ctx: IpContextMap): RuleResult {
           : { ruleId: 'SSH-001', category, description: `Brute force: ${c.failures.length} failed authentications from one IP`, confidence: 85 },
       );
     } else if (log.sshEvent === 'accepted' && log.lineNo > c.attackLineNo) {
-      matches.push({ ruleId: 'SSH-003', category, description: 'Successful login after brute-force failures: probable account compromise', confidence: 99 });
+      matches.push({ ruleId: 'SSH-003', category, description: 'Accepted login from a source that crossed the SSH failure threshold (source-level signal; account and time window are checked separately)', confidence: 99 });
     }
   }
   return finish(matches);

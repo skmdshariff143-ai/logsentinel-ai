@@ -65,3 +65,37 @@ describe('buildInvestigations', () => {
     expect(first.incidents[0].events.every((e) => e.eventId === formatEventId(e.lineNo))).toBe(true);
   });
 });
+
+describe('caseKey stability', () => {
+  it('keeps every bundled-sample caseKey byte-identical to the previous algorithm', () => {
+    const { allCases } = buildInvestigations(analyzeLogs(sampleLog, { referenceYear: 2026 }), {
+      datasetSource: 'Sample Investigation (Synthetic SSH)',
+      isSynthetic: true,
+    });
+    expect(allCases.map((c) => [c.id, c.caseKey])).toEqual([
+      ['INC-01', 'case-incident-ssh-198.51.100.44-7f7317e7'],
+      ['INC-02', 'case-incident-ssh-203.0.113.88-8ad295a9'],
+      ['INC-03', 'case-incident-ssh-192.0.2.71-8f5ed616'],
+      ['BEN-01', 'case-benign-ssh-10.10.4.25-266a3d55'],
+      ['BEN-02', 'case-benign-ssh-10.10.8.12-7045b87f'],
+    ]);
+  });
+});
+
+describe('shared source IP (two users on one Wi-Fi)', () => {
+  const lines = [
+    ...[0, 5, 10, 15, 20, 25].map((s, i) => `Mar 15 10:00:${String(s).padStart(2, '0')} web01 sshd[5${i}]: Failed password for alice from 172.16.0.9 port 4100${i} ssh2`),
+    'Mar 15 10:01:00 web01 sshd[60]: Accepted password for bob from 172.16.0.9 port 41100 ssh2',
+  ].join('\n');
+
+  it('does not let an unlinked SSH-003 login set priority, and explains the non-link in the reason', () => {
+    const analysis = analyzeLogs(lines, { referenceYear: 2026 });
+    const [inc] = buildInvestigations(analysis, { datasetSource: 'test' }).incidents;
+    const bobLogin = inc.events.find((e) => e.username === 'bob')!;
+    expect(bobLogin.ruleIds).toContain('SSH-003');
+    expect(inc.counts.successAfterFailure).toBe(0);
+    expect(inc.riskScore).toBeLessThan(bobLogin.riskScore);
+    expect(inc.reason).toContain('Not linked: different accounts');
+    expect(inc.title).not.toMatch(/Successful Login After Repeated Failures/);
+  });
+});

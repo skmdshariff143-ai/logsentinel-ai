@@ -1,0 +1,2 @@
+Mar 14 10:00:00 srv sshd[2001]: Failed password for hank from 203.0.113.80 port 40001 ssh2
+Mar 14 10:00:10 srv sshd[2002]: Accepted password for hank from 203.0.113.80 port 40002 ssh2

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AnalystRecord,
   InvestigationDisposition,
@@ -15,7 +15,11 @@ import {
   removeLocalAnalystRecord,
   saveAnalystRecord,
   upsertLocalAnalystRecord,
+  type SaveState,
 } from "@/lib/storage/investigations";
+import { createLatestGate } from "@/lib/storage/latest-gate";
+
+export type RecordSaveState = SaveState | "saving";
 
 export function defaultAnalystRecord(caseKey: string): AnalystRecord {
   return {
@@ -38,6 +42,10 @@ export function defaultAnalystRecord(caseKey: string): AnalystRecord {
 export function useInvestigationStorage() {
   const [records, setRecords] = useState<Record<string, AnalystRecord>>({});
   const [hydrated, setHydrated] = useState(false);
+  const [saveStates, setSaveStates] = useState<Record<string, RecordSaveState>>({});
+  const [conflictTimes, setConflictTimes] = useState<Record<string, string>>({});
+  const gate = useRef(createLatestGate());
+  const pending = useRef<Record<string, AnalystRecord>>({});
 
   // Hydrate from localStorage + optional server sync after mount (SSR-safe)
   useEffect(() => {
@@ -83,11 +91,29 @@ export function useInvestigationStorage() {
     setRecords((prev) => ({ ...prev, [stamped.caseKey]: stamped }));
     upsertLocalAnalystRecord(stamped);
 
-    // Background sync with server-side JSON persistence (keeps localStorage copy if offline)
-    const saved = await saveAnalystRecord(stamped);
-    setRecords((prev) => ({ ...prev, [saved.caseKey]: saved }));
+    const ticket = gate.current.begin(stamped.caseKey);
+    pending.current[stamped.caseKey] = stamped;
+    setSaveStates((prev) => ({ ...prev, [stamped.caseKey]: "saving" }));
+
+    // Background sync with the server; a response for an older save is dropped so it cannot replace a newer note
+    const { record: saved, state, conflictAt } = await saveAnalystRecord(stamped);
+    if (!gate.current.isLatest(stamped.caseKey, ticket)) return saved;
+    // A failed or conflicting save stays pending so Retry re-stamps and re-sends it; the local edit is never replaced
+    const unsaved = state === "failed" || state === "conflict";
+    if (!unsaved) delete pending.current[stamped.caseKey];
+    setSaveStates((prev) => ({ ...prev, [stamped.caseKey]: state }));
+    setConflictTimes((prev) => ({ ...prev, [stamped.caseKey]: conflictAt ?? "" }));
+    if (!unsaved) setRecords((prev) => ({ ...prev, [saved.caseKey]: saved }));
     return saved;
   }, []);
+
+  const retrySave = useCallback(
+    async (caseKey: string) => {
+      const unsaved = pending.current[caseKey];
+      if (unsaved) await saveRecord(unsaved);
+    },
+    [saveRecord],
+  );
 
   const updateFields = useCallback(
     async (
@@ -140,6 +166,9 @@ export function useInvestigationStorage() {
     hydrated,
     getRecord,
     saveRecord,
+    saveStates,
+    conflictTimes,
+    retrySave,
     updateStatus,
     updateDisposition,
     updateNote,

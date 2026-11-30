@@ -1,8 +1,8 @@
 import { analyzeLogs } from '../../../lib/detection';
+import { MAX_LINES } from '../../../lib/investigation/eventId';
 
 
 const MAX_CHARS = 2_000_000;
-const MAX_LINES = 20_000;
 
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;

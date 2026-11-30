@@ -1,4 +1,5 @@
 import { formatReadableTimestamp } from '@/lib/investigation/builder';
+import { loginLinkSentences } from '@/lib/investigation/loginLinks';
 import type { AnalystRecord, InvestigationBrief, InvestigationCase } from '@/lib/investigation/types';
 
 function mdEscape(s: string): string {
@@ -52,7 +53,7 @@ export function investigationToMarkdown(
   lines.push(`- **Failed attempts:** ${incident.counts.failures}${incident.failureEventIds.length ? ` (${incident.failureEventIds.join(', ')})` : ''}`);
   lines.push(`- **Successful attempts:** ${incident.counts.successes}`);
   lines.push(
-    `- **Successful logins after failure:** ${incident.counts.successAfterFailure}${
+    `- **Linked logins after repeated failures (same account and source, inside the window):** ${incident.counts.successAfterFailure}${
       incident.successAfterFailureEventIds.length ? ` (${incident.successAfterFailureEventIds.join(', ')})` : ''
     }`,
   );
@@ -60,6 +61,14 @@ export function investigationToMarkdown(
   lines.push(`- **Distinct sources involved:** ${incident.counts.distinctSources}`);
   lines.push(`- **Flagged threat events:** ${incident.counts.threatEvents}`);
   lines.push('');
+
+  if (incident.loginLinks.length > 0 || incident.legacyAssociation) {
+    lines.push('### Why these events are linked');
+    lines.push('');
+    for (const sentence of loginLinkSentences(incident.loginLinks, 10)) lines.push(`- ${mdEscape(sentence)}`);
+    if (incident.legacyAssociation) lines.push(`- ${mdEscape(incident.legacyAssociation)}`);
+    lines.push('');
+  }
 
   lines.push('## 3. Detection Engine Findings');
   lines.push('');

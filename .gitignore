@@ -48,3 +48,6 @@ CLAUDE.md
 .claude-flow/
 .swarm/
 !.env.example
+
+# Analyst notes written by the local server
+.data/

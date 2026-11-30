@@ -84,7 +84,9 @@ describe('comparisonEngine', () => {
     expect(eventsDim.leftEventIds).toEqual(compromise.eventIds);
     expect(eventsDim.rightEventIds).toEqual(benignNat.eventIds);
 
-    expect(cmp.differences.some((d) => /compromise/i.test(d))).toBe(true);
+    expect(cmp.differences.some((d) => d.includes(compromise.loginLinks[0].observed))).toBe(true);
+    expect(cmp.differences.join(' ')).not.toMatch(/compromise/i);
+    expect(cmp.dimensions.find((d) => d.key === 'failures_successes')!.leftDetail).toContain(compromise.loginLinks[0].observed);
     expect(cmp.differences.some((d) => /historical baseline is unavailable/i.test(d))).toBe(true);
   });
 

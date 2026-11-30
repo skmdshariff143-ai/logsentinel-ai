@@ -1,11 +1,14 @@
 import type { AnalysisResult, AttackCategory, DetectionEvent, LogFormat, Severity } from '@/lib/detection/types';
 import type { StoredScan } from '@/lib/storage/history';
+import { formatEventId } from './eventId';
+import { computeLoginLinks, linkedLogins } from './loginLinks';
 import { ruleThresholdFor } from './rulesCatalog';
 import type {
   HistoricalBaseline,
   InvestigationBuildResult,
   InvestigationCase,
   InvestigationEvent,
+  LoginLink,
   RuleEvidence,
 } from './types';
 
@@ -17,9 +20,7 @@ const PRIORITY_RANK: Record<Severity, number> = {
   Benign: 0,
 };
 
-export function formatEventId(lineNo: number): string {
-  return `EVT-${String(Math.max(1, Math.floor(lineNo))).padStart(4, '0')}`;
-}
+export { formatEventId };
 
 export function formatReadableTimestamp(iso: string | null): string {
   if (!iso) return 'Unknown time';
@@ -114,6 +115,14 @@ function isSuccess(e: InvestigationEvent): boolean {
   return s >= 200 && s < 400;
 }
 
+function describeLegacyAssociation(rules: RuleEvidence[], links: LoginLink[], linkedCount: number): string | null {
+  const ssh003 = rules.find((r) => r.ruleId === 'SSH-003');
+  if (!ssh003 || linkedCount > 0) return null;
+  const flagged = links.filter((l) => ssh003.eventIds.includes(l.successEventId));
+  const subject = flagged.find((l) => l.status === 'uncertain') ?? flagged[0];
+  return `Earlier version linked these by source IP only; re-checked: ${subject?.status === 'uncertain' ? 'uncertain' : 'not linked'}. ${subject?.observed ?? 'No same-account failures were found.'}`;
+}
+
 function computeHistoricalBaseline(sourceIp: string, priorScans: StoredScan[]): HistoricalBaseline {
   if (!priorScans.length || !sourceIp || sourceIp === 'unknown') {
     return {
@@ -168,10 +177,13 @@ function summarizeCaseTitleAndReason(
   accounts: string[],
   failures: number,
   successes: number,
-  successAfterFailure: number,
+  links: LoginLink[],
   rules: RuleEvidence[],
   totalEvents: number,
 ): { title: string; reason: string } {
+  const linked = linkedLogins(links);
+  const unlinked = links.find((l) => l.status !== 'linked');
+  const unlinkedNote = unlinked ? ` ${unlinked.observed}` : '';
   const ruleList = rules.map((r) => r.ruleId).join(', ');
   const acctSummary =
     accounts.length === 0
@@ -193,23 +205,22 @@ function summarizeCaseTitleAndReason(
     };
   }
 
-  const hasCompromise = rules.some((r) => r.ruleId === 'SSH-003');
-  if (hasCompromise) {
+  if (linked.length > 0) {
     return {
-      title: `${category} with Account Compromise`,
-      reason: `${failures} failed SSH logins targeting ${acctSummary} followed by ${successAfterFailure} successful login from ${sourceIp} (${ruleList}).`,
+      title: `${category}: Successful Login After Repeated Failures`,
+      reason: `${failures} failed SSH logins targeting ${acctSummary} from ${sourceIp} (${ruleList}). ${linked[0].observed}${linked.length > 1 ? ` (+${linked.length - 1} more linked login${linked.length === 2 ? '' : 's'})` : ''}`,
     };
   }
   if (format === 'ssh' && category === 'Credential Stuffing') {
     return {
       title: 'SSH Credential Stuffing Across Accounts',
-      reason: `${failures} failed SSH logins across ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).`,
+      reason: `${failures} failed SSH logins across ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).${unlinkedNote}`,
     };
   }
   if (format === 'ssh') {
     return {
       title: `SSH ${category} Targeting ${accounts[0] ?? sourceIp}`,
-      reason: `${failures} failed SSH logins targeting ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).`,
+      reason: `${failures} failed SSH logins targeting ${acctSummary} from ${sourceIp} with ${successes} successful logins (${ruleList}).${unlinkedNote}`,
     };
   }
   const topRule = rules[0];
@@ -296,11 +307,9 @@ export function buildInvestigations(
     const accountsSet = new Set<string>();
     const sourcesSet = new Set<string>();
     const failureEventIds: string[] = [];
-    const successAfterFailureEventIds: string[] = [];
     let loginAttempts = 0;
     let failures = 0;
     let successes = 0;
-    let seenFailure = false;
 
     for (const ev of group.events) {
       if (ev.ip) sourcesSet.add(ev.ip);
@@ -308,15 +317,16 @@ export function buildInvestigations(
       if (isLoginAttempt(ev)) loginAttempts++;
       if (isFailure(ev)) {
         failures++;
-        seenFailure = true;
         failureEventIds.push(ev.eventId);
       } else if (isSuccess(ev)) {
         successes++;
-        if (seenFailure) {
-          successAfterFailureEventIds.push(ev.eventId);
-        }
       }
     }
+
+    const loginLinks = group.format === 'ssh' ? computeLoginLinks(group.events) : [];
+    const linked = linkedLogins(loginLinks);
+    const successAfterFailureEventIds = linked.map((l) => l.successEventId);
+    const legacyAssociation = describeLegacyAssociation(rules, loginLinks, linked.length);
 
     const affectedAccounts = [...accountsSet];
     const primaryAccount = affectedAccounts[0] ?? null;
@@ -345,8 +355,15 @@ export function buildInvestigations(
     const durationSeconds = timestamps.length >= 2 ? Math.max(0, Math.round((timestamps[timestamps.length - 1].ms - timestamps[0].ms) / 1000)) : timestamps.length === 1 ? 0 : null;
 
     // Priority & category from detection engine (never fabricated)
-    let topEvent = group.events[0];
-    for (const ev of group.events) {
+    // SSH-003 is a source-level signal: an accepted login that the account+window check did not link
+    // must not set the case's priority (e.g. a different user behind the same shared IP).
+    const unlinkedSsh003 = (ev: InvestigationEvent) =>
+      ev.ruleIds.includes('SSH-003') && !successAfterFailureEventIds.includes(ev.eventId);
+    const rankable = group.events.some((ev) => ev.isThreat && !unlinkedSsh003(ev))
+      ? group.events.filter((ev) => !unlinkedSsh003(ev))
+      : group.events;
+    let topEvent = rankable[0];
+    for (const ev of rankable) {
       if (ev.riskScore > topEvent.riskScore || (ev.riskScore === topEvent.riskScore && PRIORITY_RANK[ev.severity] > PRIORITY_RANK[topEvent.severity])) {
         topEvent = ev;
       }
@@ -363,7 +380,7 @@ export function buildInvestigations(
       affectedAccounts,
       failures,
       successes,
-      successAfterFailureEventIds.length,
+      loginLinks,
       rules,
       group.events.length,
     );
@@ -392,7 +409,7 @@ export function buildInvestigations(
         loginAttempts,
         failures,
         successes,
-        successAfterFailure: successAfterFailureEventIds.length,
+        successAfterFailure: linked.length,
         distinctAccounts: affectedAccounts.length,
         distinctSources: sourcesSet.size || (group.sourceIp !== 'unknown' ? 1 : 0),
         threatEvents: threatEvents.length,
@@ -409,6 +426,8 @@ export function buildInvestigations(
       eventIds: group.events.map((e) => e.eventId),
       failureEventIds,
       successAfterFailureEventIds,
+      loginLinks,
+      legacyAssociation,
       datasetSource: meta.datasetSource,
       isSynthetic,
     };
@@ -420,7 +439,7 @@ export function buildInvestigations(
     }
   }
 
-  // Rank incidents: highest riskScore, then severity, then compromise (SSH-003 / successAfterFailure), then threat count, then earliest timestamp
+  // Rank incidents: highest riskScore, then severity, then a linked login after failures (same account and source, inside the window), then threat count, then earliest timestamp
   incidents.sort((a, b) => {
     if (b.riskScore !== a.riskScore) return b.riskScore - a.riskScore;
     if (PRIORITY_RANK[b.priority] !== PRIORITY_RANK[a.priority]) return PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority];

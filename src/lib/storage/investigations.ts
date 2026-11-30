@@ -153,27 +153,62 @@ export async function loadAnalystRecords(): Promise<Record<string, AnalystRecord
   return local;
 }
 
-export async function saveAnalystRecord(record: AnalystRecord): Promise<AnalystRecord> {
+export type SaveState = 'saved' | 'browser-only' | 'failed' | 'conflict';
+
+export interface SaveOutcome {
+  record: AnalystRecord;
+  state: SaveState;
+  /** For 'conflict': when the newer server copy was saved. */
+  conflictAt?: string;
+}
+
+// The workspace cookie is HttpOnly, so "a workspace exists" is learned from the first successful PUT response.
+// Until then PUTs run one at a time so two first saves cannot mint two workspaces.
+let workspaceConfirmed = false;
+let bootstrapQueue: Promise<unknown> = Promise.resolve();
+
+interface PutReply {
+  res: Response;
+  data: { record?: AnalystRecord; persistedToDisk?: boolean; stale?: boolean; workspace?: string };
+}
+
+async function putRecord(stamped: AnalystRecord): Promise<PutReply> {
+  const reply = await fetch('/api/investigations', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ record: stamped }),
+  });
+  const data = reply.ok ? ((await reply.json()) as PutReply['data']) : {};
+  if (reply.ok && data.workspace) workspaceConfirmed = true;
+  return { res: reply, data };
+}
+
+function putSerializedUntilWorkspaceExists(stamped: AnalystRecord): Promise<PutReply> {
+  if (workspaceConfirmed) return putRecord(stamped);
+  const run = bootstrapQueue.then(() => putRecord(stamped));
+  bootstrapQueue = run.catch(() => undefined);
+  return run;
+}
+
+export async function saveAnalystRecord(record: AnalystRecord): Promise<SaveOutcome> {
   const stamped: AnalystRecord = { ...record, updatedAt: new Date().toISOString() };
-  upsertLocalAnalystRecord(stamped);
+  const localOk = writeLocalAnalystRecords({ ...readLocalAnalystRecords(), [stamped.caseKey]: stamped });
+  const browserState: SaveState = localOk ? 'browser-only' : 'failed';
 
   try {
-    const res = await fetch('/api/investigations', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ record: stamped }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { record?: AnalystRecord };
-      if (data.record) {
-        upsertLocalAnalystRecord(data.record);
-        return data.record;
-      }
-    }
+    const { res, data } = await putSerializedUntilWorkspaceExists(stamped);
+    if (res.status === 503) return { record: stamped, state: browserState };
+    if (!res.ok) return { record: stamped, state: 'failed' };
+    // A newer server copy means this write was ignored: keep the local edit pending instead of reporting success
+    if (data.stale) return { record: stamped, state: 'conflict', conflictAt: data.record?.updatedAt };
+    const saved = data.record ?? stamped;
+    // A late response must not roll back a newer local save for the same case
+    const current = readLocalAnalystRecords()[saved.caseKey];
+    if (!current || Date.parse(current.updatedAt) <= Date.parse(saved.updatedAt)) upsertLocalAnalystRecord(saved);
+    return { record: saved, state: data.persistedToDisk ? 'saved' : browserState };
   } catch {
-    /* keep localStorage copy even if network call fails */
+    return { record: stamped, state: browserState };
   }
-  return stamped;
 }
 
 export function saveActiveSession(session: ActiveSession): void {

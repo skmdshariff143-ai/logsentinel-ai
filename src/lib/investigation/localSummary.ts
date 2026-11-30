@@ -4,8 +4,12 @@ import type {
   InvestigationBrief,
   InvestigationCase,
 } from './types';
+import { EVENT_ID_SCAN, EVENT_ID_TOKEN } from './eventId';
+import { sortLoginLinks } from './loginLinks';
 
-const EVENT_ID_RE = /\bEVT-\d{4}\b/g;
+export const PACKET_EVENT_CAP = 40;
+const PACKET_LINK_CAP = 3;
+const PACKET_FAILURES_PER_LINK = 6;
 
 function stripDelimiters(s: string): string {
   let prev: string;
@@ -41,6 +45,17 @@ export interface RedactedEventSummary {
   riskScore: number;
 }
 
+export interface RedactedLoginLink {
+  status: InvestigationCase['loginLinks'][number]['status'];
+  account: string | null;
+  sourceIp: string;
+  failureEventIds: string[];
+  successEventId: string;
+  elapsedSeconds: number | null;
+  windowSeconds: number;
+  observed: string;
+}
+
 export interface RedactedEvidencePacket {
   caseId: string;
   title: string;
@@ -74,13 +89,36 @@ export interface RedactedEvidencePacket {
   validEventIds: string[];
   failureEventIds: string[];
   successAfterFailureEventIds: string[];
+  loginLinks: RedactedLoginLink[];
   events: RedactedEventSummary[];
   datasetSource: string;
   isSynthetic: boolean;
 }
 
+/**
+ * Picks at most PACKET_EVENT_CAP events, chronologically. Login-link events come first so a linked sequence is never cut
+ * off by the cap; then a few events per rule; then the earliest remaining events.
+ */
+function selectPacketEvents(c: InvestigationCase): InvestigationCase['events'] {
+  const known = new Set(c.eventIds);
+  const chosen = new Set<string>();
+  const add = (id: string) => {
+    if (chosen.size < PACKET_EVENT_CAP && known.has(id)) chosen.add(id);
+  };
+  for (const l of sortLoginLinks(c.loginLinks).slice(0, PACKET_LINK_CAP)) {
+    add(l.successEventId);
+    l.failureEventIds.slice(0, PACKET_FAILURES_PER_LINK).forEach(add);
+  }
+  for (const r of c.rules.slice(0, 12)) r.eventIds.slice(0, 4).forEach(add);
+  c.eventIds.forEach(add);
+  return c.events.filter((e) => chosen.has(e.eventId));
+}
+
 export function buildRedactedEvidence(c: InvestigationCase): RedactedEvidencePacket {
-  const events: RedactedEventSummary[] = c.events.slice(0, 40).map((e) => {
+  const packetEvents = selectPacketEvents(c);
+  const inPacket = new Set(packetEvents.map((e) => e.eventId));
+  const keep = (ids: string[], max: number) => ids.filter((id) => inPacket.has(id)).slice(0, max);
+  const events: RedactedEventSummary[] = packetEvents.map((e) => {
     const action =
       c.format === 'ssh'
         ? e.sshEvent ?? 'other'
@@ -114,21 +152,33 @@ export function buildRedactedEvidence(c: InvestigationCase): RedactedEvidencePac
       threshold: r.threshold,
       observedCount: r.observedCount,
       maxConfidence: r.maxConfidence,
-      eventIds: r.eventIds.slice(0, 20),
+      eventIds: keep(r.eventIds, 20),
     })),
     anomaly: {
       maxScore: c.anomaly.maxScore,
       avgScore: c.anomaly.avgScore,
       triggers: c.anomaly.triggers.slice(0, 6).map((t) => redactSensitiveText(t, 120)),
-      eventIds: c.anomaly.eventIds.slice(0, 20),
+      eventIds: keep(c.anomaly.eventIds, 20),
     },
     baseline: {
       available: c.baseline.available,
       note: redactSensitiveText(c.baseline.note, 200),
     },
-    validEventIds: c.eventIds.slice(0, 200),
-    failureEventIds: c.failureEventIds.slice(0, 50),
-    successAfterFailureEventIds: c.successAfterFailureEventIds.slice(0, 20),
+    validEventIds: packetEvents.map((e) => e.eventId),
+    failureEventIds: keep(c.failureEventIds, 50),
+    successAfterFailureEventIds: keep(c.successAfterFailureEventIds, 20),
+    loginLinks: sortLoginLinks(c.loginLinks)
+      .slice(0, PACKET_LINK_CAP)
+      .map((l) => ({
+        status: l.status,
+        account: l.account ? redactSensitiveText(l.account, 48) : null,
+        sourceIp: redactSensitiveText(l.sourceIp, 64),
+        failureEventIds: keep(l.failureEventIds, PACKET_FAILURES_PER_LINK),
+        successEventId: l.successEventId,
+        elapsedSeconds: l.elapsedSeconds,
+        windowSeconds: l.windowSeconds,
+        observed: redactSensitiveText(l.observed, 500),
+      })),
     events,
     datasetSource: redactSensitiveText(c.datasetSource, 120),
     isSynthetic: c.isSynthetic,
@@ -183,7 +233,7 @@ export function validateBriefCitations(
       const statement = String(item?.statement ?? '').trim().slice(0, 400);
       if (!statement) continue;
 
-      const inlineIds = statement.match(EVENT_ID_RE) ?? [];
+      const inlineIds = statement.match(EVENT_ID_SCAN) ?? [];
       let hasInvalidInline = false;
       for (const id of inlineIds) {
         if (validIds.has(id)) {
@@ -203,7 +253,7 @@ export function validateBriefCitations(
       for (const rawCite of rawCites) {
         const token = String(rawCite ?? '').trim();
         if (!token) continue;
-        if (/^EVT-\d{4}$/.test(token)) {
+        if (EVENT_ID_TOKEN.test(token)) {
           if (validIds.has(token)) {
             verifiedEventIds.add(token);
             if (!cleanCitations.includes(token)) cleanCitations.push(token);
@@ -236,7 +286,7 @@ export function validateBriefCitations(
       .map((x) => String(x ?? '').trim().slice(0, 320))
       .filter((s) => {
         if (!s) return false;
-        const inlineIds = s.match(EVENT_ID_RE) ?? [];
+        const inlineIds = s.match(EVENT_ID_SCAN) ?? [];
         for (const id of inlineIds) {
           if (!validIds.has(id)) {
             rejectedEventIds.add(id);
@@ -317,12 +367,13 @@ export function buildLocalEvidenceSummary(
     });
   }
 
-  if (evidence.counts.successAfterFailure > 0) {
+  for (const link of evidence.loginLinks) {
     observedFacts.push({
-      statement: `${evidence.counts.successAfterFailure} successful login${evidence.counts.successAfterFailure === 1 ? '' : 's'} occurred after prior failed attempts.`,
+      statement: link.observed,
       citations: [
-        ...evidence.successAfterFailureEventIds.slice(0, 3),
-        `metric:success_after_failure=${evidence.counts.successAfterFailure}`,
+        link.successEventId,
+        ...link.failureEventIds.slice(0, 2),
+        ...(link.status === 'linked' ? [`metric:success_after_failure=${evidence.counts.successAfterFailure}`] : []),
       ],
     });
   }
@@ -336,13 +387,17 @@ export function buildLocalEvidenceSummary(
   });
 
   const possibleInterpretation: BriefObservation[] = [];
-  if (evidence.rules.some((r) => r.ruleId === 'SSH-003')) {
+  const linkedLogin = evidence.loginLinks.find((l) => l.status === 'linked');
+  if (linkedLogin) {
     possibleInterpretation.push({
-      statement: `Repeated failures on ${evidence.affectedAccounts[0] ?? 'a single account'} followed by an accepted login is consistent with a successful brute-force password guess; verify whether the session was authorized.`,
-      citations: [
-        ...evidence.failureEventIds.slice(0, 2),
-        ...evidence.successAfterFailureEventIds.slice(0, 2),
-      ],
+      statement: `A successful login for ${linkedLogin.account ?? 'the same account'} from the same source followed repeated failures inside the ${linkedLogin.windowSeconds}s window; this is consistent with a guessed or reused password, but the logs do not show whether the session was authorized.`,
+      citations: [...linkedLogin.failureEventIds.slice(0, 2), linkedLogin.successEventId],
+    });
+  } else if (evidence.rules.some((r) => r.ruleId === 'SSH-003')) {
+    const unlinked = evidence.loginLinks[0];
+    possibleInterpretation.push({
+      statement: `Rule SSH-003 fired for this source, but the same-account and time-window check did not link the accepted login to its failures (${unlinked?.status ?? 'not-linked'}); treat them as unrelated until verified.`,
+      citations: unlinked ? [unlinked.successEventId] : [`metric:risk_score=${evidence.riskScore}`],
     });
   } else if (evidence.rules.some((r) => r.ruleId === 'SSH-002')) {
     possibleInterpretation.push({
@@ -383,11 +438,10 @@ export function buildLocalEvidenceSummary(
   }
 
   const nextManualCheck: string[] = [];
-  if (evidence.rules.some((r) => r.ruleId === 'SSH-003')) {
+  const linkedCheck = evidence.loginLinks.find((l) => l.status === 'linked');
+  if (linkedCheck) {
     nextManualCheck.push(
-      `Verify with the owner of account "${evidence.affectedAccounts[0] ?? 'target'}" whether login ${
-        evidence.successAfterFailureEventIds[0] ?? ''
-      } from ${evidence.sourceIp} was legitimate.`,
+      `Verify with the owner of account "${linkedCheck.account ?? 'target'}" whether login ${linkedCheck.successEventId} from ${evidence.sourceIp} was legitimate.`,
     );
     nextManualCheck.push('Inspect post-login commands, authorized_keys changes, and active SSH sessions on the host before closing.');
   } else if (evidence.rules.length > 0 && evidence.format === 'ssh') {
@@ -409,6 +463,7 @@ export function buildLocalEvidenceSummary(
   return {
     mode: 'local',
     label: 'Local evidence summary',
+    linkBasis: 'account-window',
     generatedAt: new Date().toISOString(),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...validated,

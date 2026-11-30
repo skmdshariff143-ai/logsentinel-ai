@@ -1,6 +1,8 @@
 import { briefRateLimiter, rateLimitResponse } from '@/lib/ai/rateLimit';
+import { isEventId } from '@/lib/investigation/eventId';
 import { generateInvestigationBrief, redactSensitiveText, type RedactedEvidencePacket } from '@/lib/investigation/brief';
 import type { AttackCategory, LogFormat, Severity } from '@/lib/detection/types';
+import type { LoginLinkStatus } from '@/lib/investigation/types';
 
 const SEVERITIES: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Benign'];
 const FORMATS: LogFormat[] = ['apache', 'ssh', 'unknown'];
@@ -16,6 +18,8 @@ const CATEGORIES: AttackCategory[] = [
   'Benign',
 ];
 
+const LINK_STATUSES: LoginLinkStatus[] = ['linked', 'uncertain', 'not-linked'];
+
 const num = (v: unknown, min = 0, max = 1_000_000): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : 0;
 
@@ -25,7 +29,7 @@ const str = (v: unknown, max: number): string =>
 const eventIdList = (v: unknown, max: number): string[] =>
   Array.isArray(v)
     ? v
-        .filter((x): x is string => typeof x === 'string' && /^EVT-\d{4}$/.test(x))
+        .filter((x): x is string => isEventId(x))
         .slice(0, max)
     : [];
 
@@ -41,8 +45,6 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
   const anomalyRaw = (o.anomaly && typeof o.anomaly === 'object' ? o.anomaly : {}) as Record<string, unknown>;
   const baselineRaw = (o.baseline && typeof o.baseline === 'object' ? o.baseline : {}) as Record<string, unknown>;
 
-  const validEventIds = eventIdList(o.validEventIds, 200);
-  if (validEventIds.length === 0) return null;
 
   const rules = Array.isArray(o.rules)
     ? o.rules
@@ -64,7 +66,7 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
         .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
         .slice(0, 40)
         .map((e) => ({
-          eventId: typeof e.eventId === 'string' && /^EVT-\d{4}$/.test(e.eventId) ? e.eventId : '',
+          eventId: isEventId(e.eventId) ? e.eventId : '',
           timestamp: typeof e.timestamp === 'string' ? e.timestamp.slice(0, 40) : null,
           action: str(e.action, 48),
           account: typeof e.account === 'string' ? str(e.account, 48) : null,
@@ -75,6 +77,30 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
           riskScore: num(e.riskScore, 0, 100),
         }))
         .filter((e) => e.eventId.length > 0)
+    : [];
+
+  // An ID is citable only if its event is in the packet, so a forged validEventIds list cannot widen what the model may cite.
+  const packetIds = new Set(events.map((e) => e.eventId));
+  const validEventIds = eventIdList(o.validEventIds, 200).filter((id) => packetIds.has(id));
+  if (validEventIds.length === 0) return null;
+  const inPacket = (ids: string[], max: number) => ids.filter((id) => packetIds.has(id)).slice(0, max);
+
+  const loginLinks = Array.isArray(o.loginLinks)
+    ? o.loginLinks
+        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
+        .slice(0, 3)
+        .filter((l) => LINK_STATUSES.includes(l.status as LoginLinkStatus) && isEventId(l.successEventId))
+        .map((l) => ({
+          status: l.status as LoginLinkStatus,
+          account: typeof l.account === 'string' ? str(l.account, 48) : null,
+          sourceIp: str(l.sourceIp, 64),
+          failureEventIds: inPacket(eventIdList(l.failureEventIds, 6), 6),
+          successEventId: l.successEventId as string,
+          elapsedSeconds: typeof l.elapsedSeconds === 'number' && Number.isFinite(l.elapsedSeconds) ? l.elapsedSeconds : null,
+          windowSeconds: num(l.windowSeconds),
+          observed: str(l.observed, 500),
+        }))
+        .filter((l) => packetIds.has(l.successEventId))
     : [];
 
   return {
@@ -100,22 +126,23 @@ function parseEvidence(raw: unknown): RedactedEvidencePacket | null {
     affectedAccounts: Array.isArray(o.affectedAccounts)
       ? o.affectedAccounts.filter((x): x is string => typeof x === 'string').slice(0, 15).map((x) => str(x, 48))
       : [],
-    rules,
+    rules: rules.map((r) => ({ ...r, eventIds: inPacket(r.eventIds, 20) })),
     anomaly: {
       maxScore: num(anomalyRaw.maxScore, 0, 100),
       avgScore: num(anomalyRaw.avgScore, 0, 100),
       triggers: Array.isArray(anomalyRaw.triggers)
         ? anomalyRaw.triggers.filter((x): x is string => typeof x === 'string').slice(0, 6).map((x) => str(x, 120))
         : [],
-      eventIds: eventIdList(anomalyRaw.eventIds, 20),
+      eventIds: inPacket(eventIdList(anomalyRaw.eventIds, 20), 20),
     },
     baseline: {
       available: Boolean(baselineRaw.available),
       note: str(baselineRaw.note, 200),
     },
     validEventIds,
-    failureEventIds: eventIdList(o.failureEventIds, 50),
-    successAfterFailureEventIds: eventIdList(o.successAfterFailureEventIds, 20),
+    failureEventIds: inPacket(eventIdList(o.failureEventIds, 50), 50),
+    successAfterFailureEventIds: inPacket(eventIdList(o.successAfterFailureEventIds, 20), 20),
+    loginLinks,
     events,
     datasetSource: str(o.datasetSource, 120),
     isSynthetic: Boolean(o.isSynthetic),

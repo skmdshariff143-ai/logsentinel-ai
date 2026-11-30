@@ -111,7 +111,7 @@ describe('rule engine - ssh aggregation', () => {
     const t = [0, 5, 10, 15, 20, 25].map((s) => fail(s, 'root')).concat(ssh('Mar  5 10:01:00', 'Accepted password for root from 6.6.6.6 port 22 ssh2')).join('\n');
     const r = rule(t, 6);
     expect(r.confidence).toBeGreaterThanOrEqual(95);
-    expect(r.matches.some((m) => m.description.toLowerCase().includes('compromise'))).toBe(true);
+    expect(r.matches.some((m) => m.ruleId === 'SSH-003')).toBe(true);
   });
   it('normal accepted login is clean', () => {
     expect(rule(ssh('Mar  5 10:01:00', 'Accepted publickey for dev from 8.8.8.8 port 22 ssh2')).category).toBe('Benign');

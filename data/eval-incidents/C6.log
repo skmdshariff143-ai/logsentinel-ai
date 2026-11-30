@@ -1,0 +1,6 @@
+Mar 14 10:00:00 srv sshd[2001]: Failed password for root from 192.0.2.60 port 40001 ssh2
+Mar 14 10:00:03 srv sshd[2002]: Invalid user admin from 192.0.2.60 port 40002
+Mar 14 10:00:06 srv sshd[2003]: Failed password for test from 192.0.2.60 port 40003 ssh2
+Mar 14 10:00:09 srv sshd[2004]: Invalid user oracle from 192.0.2.60 port 40004
+Mar 14 10:00:12 srv sshd[2005]: Failed password for ubuntu from 192.0.2.60 port 40005 ssh2
+Mar 14 10:00:15 srv sshd[2006]: Invalid user postgres from 192.0.2.60 port 40006

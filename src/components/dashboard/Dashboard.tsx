@@ -42,7 +42,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<StoredScan[]>([]);
-  const { records, saveRecord, reloadRecords } = useInvestigationStorage();
+  const { records, saveRecord, saveStates, conflictTimes, retrySave, reloadRecords } = useInvestigationStorage();
   const [selectedCaseKey, setSelectedCaseKey] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [comparePair, setComparePair] = useState<[string, string]>(["", ""]);
@@ -319,6 +319,9 @@ export default function Dashboard() {
           record={records[selectedCase.caseKey] ?? null}
           apiKeyAvailable={geminiConfigured}
           onSaveRecord={handleSaveRecord}
+          saveState={saveStates[selectedCase.caseKey] ?? "idle"}
+          onRetrySave={() => void retrySave(selectedCase.caseKey)}
+          conflictAt={conflictTimes[selectedCase.caseKey] || undefined}
           onCompare={handleCompareFromDetail}
           onClose={() => setSelectedCaseKey(null)}
         />
