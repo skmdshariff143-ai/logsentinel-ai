@@ -1,0 +1,2 @@
+# Log fixtures are compared byte for byte by tests and cited by line, so keep them LF on every OS.
+*.log text eol=lf

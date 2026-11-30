@@ -25,7 +25,6 @@ function toInput(e: unknown): PlaybookInput | null {
     username: str(o.username, 100),
     ruleIds: strList(o.ruleIds, 10, 32),
     triggers: strList(o.triggers, 10, 200),
-    raw: str(o.raw, 2000),
   };
 }
 

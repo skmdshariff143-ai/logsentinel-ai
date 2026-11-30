@@ -1,16 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AnalysisResult, DetectionEvent } from "@/lib/detection/types";
+import { checkUpload } from "@/lib/detection/lines";
+import type { AnalysisResult, DetectionEvent, ImportReport } from "@/lib/detection/types";
 import { analyzeText, fetchHealth, type HealthResponse } from "@/lib/client/api";
 import { buildInvestigations, isSyntheticSourceName } from "@/lib/investigation/builder";
+import { DEFAULT_QUEUE_VIEW, DEFAULT_RAW_VIEW, defaultComparePair } from "@/lib/investigation/filters";
 import type { AnalystRecord, InvestigationCase } from "@/lib/investigation/types";
 import { clearHistory, loadHistory, saveScan, type StoredScan } from "@/lib/storage/history";
 import { useInvestigationStorage } from "@/hooks/useInvestigationStorage";
-import { loadActiveSession, saveActiveSession } from "@/lib/storage/investigations";
+import { loadActiveSession, loadActiveSessionNotice, saveActiveSession } from "@/lib/storage/investigations";
 import Header from "./Header";
 import InputBar, { SAMPLE_INVESTIGATION } from "./InputBar";
 import KpiRow from "./KpiRow";
+import ImportSummary from "./ImportSummary";
 import { Empty } from "./ui";
 import InvestigationQueue from "@/components/investigation/InvestigationQueue";
 import InvestigationDetail from "@/components/investigation/InvestigationDetail";
@@ -44,18 +47,24 @@ export default function Dashboard() {
   const [isSynthetic, setIsSynthetic] = useState<boolean>(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An upload with no supported records is explained on screen, never loaded or saved
+  const [rejected, setRejected] = useState<{ source: string; report: ImportReport } | null>(null);
   const [history, setHistory] = useState<StoredScan[]>([]);
   const { records, saveRecord, saveStates, conflictTimes, retrySave, reloadRecords } = useInvestigationStorage();
   const [selectedCaseKey, setSelectedCaseKey] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [comparePair, setComparePair] = useState<[string, string]>(["", ""]);
   const [selectedEvent, setSelectedEvent] = useState<DetectionEvent | null>(null);
+  // Filter and page state lives here so switching tabs or closing a case keeps the analyst's place
+  const [rawView, setRawView] = useState(DEFAULT_RAW_VIEW);
+  const [queueView, setQueueView] = useState(DEFAULT_QUEUE_VIEW);
   const [cache] = useState<PlaybookCache>(() => new Map());
   // The Wi-Fi demo is analysed on its own: it never replaces the loaded dataset, history or active session.
   const [wifiSides, setWifiSides] = useState<SharedWifiSideView[] | null>(null);
   const [wifiOpen, setWifiOpen] = useState<{ side: DemoSideId; eventId: string } | null>(null);
   const [wifiFocusPending, setWifiFocusPending] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -69,6 +78,7 @@ export default function Dashboard() {
       setHistory(scans);
       // Restore last active session on browser refresh so analyst work stays visible immediately
       const restored = loadActiveSession();
+      setRestoreNotice(loadActiveSessionNotice());
       if (restored) {
         setResult(restored.result);
         setActiveSource(restored.source);
@@ -104,17 +114,27 @@ export default function Dashboard() {
   const run = useCallback(
     async (text: string, source: string, syntheticFlag?: boolean) => {
       setError(null);
-      if (!text.trim()) {
-        setError("The selected file is empty.");
+      setRejected(null);
+      const problem = checkUpload(text);
+      if (problem) {
+        setError(problem);
         return;
       }
       setLoading(true);
       try {
         const r = await analyzeText(text);
+        if (!r.events.length) {
+          setError(`No supported records found in ${source}.`);
+          if (r.importReport) setRejected({ source, report: r.importReport });
+          return;
+        }
         const synthetic = syntheticFlag ?? isSyntheticSourceName(source);
         cache.clear();
         setSelectedEvent(null);
         setSelectedCaseKey(null);
+        setRawView(DEFAULT_RAW_VIEW);
+        setQueueView(DEFAULT_QUEUE_VIEW);
+        setRestoreNotice(null);
         setResult(r);
         setActiveSource(source);
         setIsSynthetic(synthetic);
@@ -125,15 +145,11 @@ export default function Dashboard() {
           result: r,
         });
 
-        // Pre-populate default compare pair (top incident vs top benign window, or top 2 incidents)
-        const built = buildInvestigations(r, { datasetSource: source, isSynthetic: synthetic }, history);
-        const defaultLeft = built.incidents[0]?.caseKey ?? built.allCases[0]?.caseKey ?? "";
-        const defaultRight =
-          built.benignWindows[0]?.caseKey ??
-          built.incidents[1]?.caseKey ??
-          built.allCases[1]?.caseKey ??
-          "";
-        setCompareIds(defaultLeft && defaultRight ? [defaultLeft, defaultRight] : []);
+        // Pre-populate default compare pair (top incident vs top benign window, or two different cases)
+        const [defaultLeft, defaultRight] = defaultComparePair(
+          buildInvestigations(r, { datasetSource: source, isSynthetic: synthetic }, history),
+        );
+        setCompareIds(defaultLeft ? [defaultLeft, defaultRight] : []);
         setComparePair([defaultLeft, defaultRight]);
 
         // Refresh persisted analyst records so re-importing the same file always shows saved work
@@ -228,10 +244,14 @@ export default function Dashboard() {
   );
 
   const onTabKey = (e: React.KeyboardEvent, i: number) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
+    const n = {
+      ArrowRight: (i + 1) % TABS.length,
+      ArrowLeft: (i - 1 + TABS.length) % TABS.length,
+      Home: 0,
+      End: TABS.length - 1,
+    }[e.key];
+    if (n === undefined) return;
     e.preventDefault();
-    const n = (i + d + TABS.length) % TABS.length;
     setTab(TABS[n].id);
     tabRefs.current[n]?.focus();
   };
@@ -264,7 +284,14 @@ export default function Dashboard() {
     [wifiSides],
   );
   const onWifiHeadingFocused = useCallback(() => setWifiFocusPending(false), []);
-  const closeEventDrawer = useCallback(() => setSelectedEvent(null), []);
+  const openEvent = useCallback((e: DetectionEvent) => {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedEvent(e);
+  }, []);
+  const closeEventDrawer = useCallback(() => {
+    setSelectedEvent(null);
+    restoreFocus();
+  }, [restoreFocus]);
   const needScan = (
     <Empty>
       <p className="text-base font-medium text-slate-200">No dataset analyzed yet</p>
@@ -285,17 +312,32 @@ export default function Dashboard() {
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-5">
         <InputBar
           loading={loading}
-          error={error}
+          error={error && result ? `${error} Your previous results are still shown.` : error}
           activeSource={activeSource}
           isSynthetic={isSynthetic}
           onText={(t, s, syn) => void run(t, s, syn)}
-          onError={setError}
+          onError={(msg) => {
+            setRejected(null);
+            setError(msg);
+          }}
           onLoadSample={() => void loadSampleInvestigation()}
           onCompareSharedWifi={() => void loadSharedWifiDemo()}
         />
 
+        {restoreNotice && (
+          <p role="status" data-testid="restore-notice" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+            {restoreNotice}
+          </p>
+        )}
+
+        {rejected && <ImportSummary key={`rejected:${rejected.source}`} source={rejected.source} report={rejected.report} flagged={0} rejected />}
+        {result?.importReport && activeSource && (
+          <ImportSummary key={activeSource} source={activeSource} report={result.importReport} flagged={result.summary.threats} />
+        )}
+
         <KpiRow
           summary={result?.summary ?? null}
+          inputLines={result?.importReport?.inputLines}
           investigations={result ? { incidents: incidents.length, benign: benignWindows.length } : null}
         />
 
@@ -313,7 +355,7 @@ export default function Dashboard() {
               role="tab"
               id={`tab-${t.id}`}
               aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
+              aria-controls={tab === t.id ? `panel-${t.id}` : undefined}
               tabIndex={tab === t.id ? 0 : -1}
               onClick={() => setTab(t.id)}
               onKeyDown={(e) => onTabKey(e, i)}
@@ -346,6 +388,8 @@ export default function Dashboard() {
               onOpenCase={openCase}
               onLoadSample={() => void loadSampleInvestigation()}
               hasResult={Boolean(result)}
+              view={queueView}
+              onViewChange={setQueueView}
             />
           )}
 
@@ -354,6 +398,7 @@ export default function Dashboard() {
               incidents={incidents}
               benignWindows={benignWindows}
               records={records}
+              saveStates={saveStates}
               leftKey={comparePair[0] || compareIds[0] || ""}
               rightKey={comparePair[1] || compareIds[1] || ""}
               onChangeLeft={(k) => setComparePair(([, r]) => [k, r])}
@@ -377,8 +422,8 @@ export default function Dashboard() {
             />
           )}
 
-          {tab === "overview" && (result ? <OverviewCharts summary={result.summary} /> : needScan)}
-          {tab === "triage" && (result ? <TriageTab events={result.events} onOpen={setSelectedEvent} /> : needScan)}
+          {tab === "overview" && (result ? <OverviewCharts summary={result.summary} events={result.events} /> : needScan)}
+          {tab === "triage" && (result ? <TriageTab events={result.events} view={rawView} onViewChange={setRawView} onOpen={openEvent} /> : needScan)}
           {tab === "eval" && <EvalTab />}
           {tab === "history" && (
             <HistoryTab

@@ -49,6 +49,10 @@ export default function HistoryTab({ scans, onClear }: { scans: StoredScan[]; on
           </button>
         )}
       </div>
+      <p data-testid="history-export-help" className="mb-3 text-xs text-slate-400">
+        CSV and PDF cover only the flagged events stored in history (up to 300 per scan, highest risk first; the PDF lists
+        the top 100). Analyst decisions and notes are only in the per-investigation Markdown report.
+      </p>
       <div className="scroll-thin overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
           <caption className="sr-only">Saved scans, newest first</caption>

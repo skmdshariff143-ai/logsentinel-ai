@@ -8,6 +8,7 @@ import {
   getGroqApiKey,
   getGroqModel,
 } from '../ai/config';
+import { redactSensitiveText } from '../investigation/localSummary';
 import { offlinePlaybook, PLACEHOLDER_IP, safeIp } from './offline';
 import type { Playbook, PlaybookInput, PlaybookResponse, Provider } from './types';
 
@@ -47,17 +48,8 @@ export function filterCommands(cmds: unknown[], ip: string | null): string[] {
   });
 }
 
-// stripping runs of 2+ angle brackets can join leftovers (">" + "<<" + ">"), so repeat until stable
-function stripDelimiters(s: string): string {
-  let prev: string;
-  do {
-    prev = s;
-    s = s.replace(/<{2,}|>{2,}/g, '');
-  } while (s !== prev);
-  return s;
-}
-
-const clean = (s: unknown, max: number) => stripDelimiters(String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, max);
+// redacts secrets and emails, and removes control characters and prompt delimiters
+const clean = (s: unknown, max: number) => redactSensitiveText(String(s ?? ''), max);
 
 const SYSTEM = 'You are a SOC incident-response assistant. Reply with a single JSON object only, no markdown.';
 
@@ -72,7 +64,6 @@ export function buildPrompt(i: PlaybookInput): string {
     `username: ${clean(i.username, 64)}`,
     `rule_ids: ${(i.ruleIds ?? []).slice(0, 10).map((r) => clean(r, 32)).join(', ')}`,
     `triggers: ${(i.triggers ?? []).slice(0, 5).map((t) => clean(t, 150)).join(' | ')}`,
-    `raw_log: ${clean(i.raw, 500)}`,
   ].join('\n');
   return [
     'Write an incident-response playbook for the security event described in the LOG_DATA block.',

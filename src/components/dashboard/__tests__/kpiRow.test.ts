@@ -46,3 +46,11 @@ describe('KpiRow on the bundled sample', () => {
     expect(html).not.toMatch(/Avg|Average/);
   });
 });
+
+describe('KpiRow input line accounting', () => {
+  it('says how many input lines the parsed events came from', () => {
+    const { summary } = analyzeLogs(sample, { referenceYear: 2026 });
+    const html = renderToStaticMarkup(createElement(KpiRow, { summary, inputLines: 57, investigations: null }));
+    expect(tile(html, 'Parsed events')).toContain('From 57 input lines');
+  });
+});

@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyzeLogs } from '../src/lib/detection';
 import type { FusionMode } from '../src/lib/detection/types';
+import { firstMissPerCategory } from '../src/lib/evaluation/misses';
 import { generateEvalDataset } from './eval-data';
 
 const ds = generateEvalDataset();
@@ -35,6 +36,7 @@ function score(mode: FusionMode) {
     fpr: div(fp, fp + tn),
     accuracy: div(tp + tn, tp + tn + fp + fn),
     cat,
+    events: res.events,
   };
 }
 
@@ -70,4 +72,7 @@ const out = {
 
 mkdirSync(join(__dirname, '..', 'src', 'data'), { recursive: true });
 writeFileSync(join(__dirname, '..', 'src', 'data', 'eval-metrics.json'), JSON.stringify(out, null, 2) + '\n');
+const misses = { generator: 'scripts/eval-data.ts', misses: firstMissPerCategory(hybrid.events, ds.labels) };
+writeFileSync(join(__dirname, '..', 'src', 'data', 'eval-misses.json'), JSON.stringify(misses, null, 2) + '\n');
 console.log(JSON.stringify(out, null, 2));
+console.log(JSON.stringify(misses, null, 2));

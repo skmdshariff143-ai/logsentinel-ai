@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # windows-latest ships with Microsoft Edge, which the browser tests use (channel "msedge").
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # No provider keys exist in CI: the app must work on its local summaries.
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run evaluate
+      - run: npm run evaluate:incidents
+      # Playwright's webServer runs the production build and serves it on port 3130.
+      - run: npm run test:e2e

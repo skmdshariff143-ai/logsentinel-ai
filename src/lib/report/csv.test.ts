@@ -26,6 +26,9 @@ describe('csvCell', () => {
 describe('flaggedToCsv', () => {
   it('writes header and escaped rows', () => {
     const scan = {
+      source: 'a.log',
+      createdAt: '2026-11-28T10:00:00.000Z',
+      summary: { threats: 1 },
       flagged: [
         {
           log: { lineNo: 3, timestamp: null, ip: '1.2.3.4', path: '=evil,x', username: undefined, raw: 'a "b"' },
@@ -39,6 +42,6 @@ describe('flaggedToCsv', () => {
     } as unknown as StoredScan;
     const lines = flaggedToCsv(scan).split('\r\n');
     expect(lines[0].startsWith('line,timestamp,ip')).toBe(true);
-    expect(lines[1]).toBe('3,,1.2.3.4,High,SQL Injection,80,A;B,t1,"\'=evil,x",,"a ""b"""');
+    expect(lines[1]).toBe('3,,1.2.3.4,High,SQL Injection,80,A;B,t1,"\'=evil,x",,"a ""b""",EVT-0003,a.log,2026-11-28T10:00:00.000Z,1 of 1 flagged events stored in history');
   });
 });

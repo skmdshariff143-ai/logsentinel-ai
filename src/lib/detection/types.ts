@@ -84,9 +84,29 @@ export interface AnalysisSummary {
   timeline: { bucket: string; attacks: number; benign: number }[];
 }
 
+export interface SkippedLine {
+  lineNo: number;
+  text: string; // at most 200 chars, invisible characters escaped
+  reason: string;
+}
+
+/** inputLines = blankLines + parsed.apache + parsed.ssh + skipped */
+export interface ImportReport {
+  inputLines: number;
+  blankLines: number;
+  parsed: { apache: number; ssh: number };
+  skipped: number;
+  skippedByReason: Record<string, number>;
+  unreadableTimestamp: number;
+  truncatedLines: number;
+  repeatedLines: number;
+  skippedPreview: SkippedLine[]; // raw upload text: memory only, never persisted or sent on
+}
+
 export interface AnalysisResult {
   events: DetectionEvent[];
   summary: AnalysisSummary;
+  importReport?: ImportReport; // absent on sessions saved by earlier versions
 }
 
 export type FusionMode = 'hybrid' | 'rules' | 'anomaly';

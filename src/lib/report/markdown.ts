@@ -4,29 +4,56 @@ import type { AnalystRecord, InvestigationBrief, InvestigationCase } from '@/lib
 
 const MAX_MISSING_SHOWN = 5;
 
+/** Untrusted text as one line of inert Markdown: no HTML, links, headings, tables or emphasis. */
 function mdEscape(s: string): string {
-  return String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return String(s ?? '')
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .replace(/[\\`*[\]|~]/g, '\\$&')
+    .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, '\\_')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/@/g, '&#64;')
+    .replace(/:\/\//g, '\\://')
+    .replace(/\bwww\./gi, 'www\\.')
+    .replace(/^(\s*)([#+=-])/, '$1\\$2')
+    .replace(/^(\s*\d+)([.)]\s)/, '$1\\$2');
+}
+
+const backticks = (s: string, min: number): string => '`'.repeat(Math.max(min, ...(s.match(/`+/g) ?? []).map((run) => run.length + 1)));
+
+/** A code span whose fence is longer than any backtick run inside. Table cells also need their pipes escaped. */
+function codeSpan(s: string, inTable = false): string {
+  const flat = String(s ?? '').replace(/[\r\n]+/g, ' ');
+  const body = inTable ? flat.replace(/\|/g, '\\|') : flat;
+  const fence = backticks(body, 1);
+  const pad = body.startsWith('`') || body.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${body}${pad}${fence}`;
 }
 
 export function investigationToMarkdown(
   incident: InvestigationCase,
   record?: AnalystRecord | null,
   briefOverride?: InvestigationBrief | null,
+  { unsaved = false }: { unsaved?: boolean } = {},
 ): string {
   const brief = briefOverride ?? record?.brief ?? null;
   const status = record?.status ?? 'New';
   const disposition = record?.disposition ?? 'Unreviewed';
-  const note = record?.note?.trim() || '_No analyst note recorded yet._';
-  const updatedAt = record?.updatedAt ? formatReadableTimestamp(record.updatedAt) : 'Not saved yet';
+  const note = record?.note?.trim() ? record.note : '';
+  const savedAt = record?.updatedAt ? formatReadableTimestamp(record.updatedAt) : '';
+  const updatedAt = unsaved
+    ? `Unsaved changes — not yet saved${savedAt ? ` (last saved ${savedAt})` : ''}`
+    : savedAt || 'Not saved yet';
 
   const lines: string[] = [];
 
-  lines.push(`# Investigation Evidence Report: ${incident.id} — ${incident.title}`);
+  lines.push(`# Investigation Evidence Report: ${incident.id} — ${mdEscape(incident.title)}`);
   lines.push('');
 
   if (incident.isSynthetic) {
     lines.push(
-      `> **Synthetic Data Notice:** This investigation was generated from a synthetic demonstration dataset (\`${incident.datasetSource}\`) for training, demonstration, and academic evaluation. Do not treat synthetic entries as real production telemetry.`,
+      `> **Synthetic Data Notice:** This investigation was generated from a synthetic demonstration dataset (${codeSpan(incident.datasetSource)}) for training, demonstration, and academic evaluation. Do not treat synthetic entries as real production telemetry.`,
     );
     lines.push('');
   }
@@ -42,9 +69,9 @@ export function investigationToMarkdown(
   lines.push(`| Primary Category | ${incident.category} |`);
   lines.push(`| Dataset Source | ${mdEscape(incident.datasetSource)}${incident.isSynthetic ? ' (Synthetic)' : ''} |`);
   lines.push(`| Log Format | ${incident.format.toUpperCase()} |`);
-  lines.push(`| Source IP | \`${incident.sourceIp}\` |`);
-  lines.push(`| Affected Accounts (${incident.counts.distinctAccounts}) | ${incident.affectedAccounts.length ? incident.affectedAccounts.map((a) => `\`${a}\``).join(', ') : 'None'} |`);
-  lines.push(`| Time Window | ${incident.timeWindow.label} |`);
+  lines.push(`| Source IP | ${codeSpan(incident.sourceIp, true)} |`);
+  lines.push(`| Affected Accounts (${incident.counts.distinctAccounts}) | ${incident.affectedAccounts.length ? incident.affectedAccounts.map((a) => codeSpan(a, true)).join(', ') : 'None'} |`);
+  lines.push(`| Time Window | ${mdEscape(incident.timeWindow.label)} |`);
   lines.push(`| Why Flagged / Summary | ${mdEscape(incident.reason)} |`);
   lines.push('');
 
@@ -67,7 +94,7 @@ export function investigationToMarkdown(
   if (incident.loginLinks.length > 0 || incident.legacyAssociation) {
     lines.push('### Why these events are linked');
     lines.push('');
-    for (const sentence of loginLinkSentences(incident.loginLinks, 10)) lines.push(`- ${mdEscape(sentence)}`);
+    for (const sentence of loginLinkSentences(incident.loginLinks, incident.loginLinks.length)) lines.push(`- ${mdEscape(sentence)}`);
     if (incident.legacyAssociation) lines.push(`- ${mdEscape(incident.legacyAssociation)}`);
     lines.push('');
   }
@@ -92,9 +119,9 @@ export function investigationToMarkdown(
   lines.push('### Layer 2: Statistical Anomaly Score & Historical Baseline');
   lines.push('');
   lines.push(`- **Anomaly max score:** ${incident.anomaly.maxScore}/100 (average: ${incident.anomaly.avgScore}/100)`);
-  lines.push(`- **Anomaly triggers:** ${incident.anomaly.triggers.length ? incident.anomaly.triggers.join('; ') : 'None'}`);
+  lines.push(`- **Anomaly triggers:** ${incident.anomaly.triggers.length ? incident.anomaly.triggers.map(mdEscape).join('; ') : 'None'}`);
   lines.push(`- **Anomaly supporting event IDs:** ${incident.anomaly.eventIds.length ? incident.anomaly.eventIds.map((id) => `\`${id}\``).join(', ') : 'None'}`);
-  lines.push(`- **Historical baseline:** ${incident.baseline.available ? incident.baseline.note : `Unavailable — ${incident.baseline.note}`}`);
+  lines.push(`- **Historical baseline:** ${incident.baseline.available ? mdEscape(incident.baseline.note) : `Unavailable — ${mdEscape(incident.baseline.note)}`}`);
   lines.push('');
 
   lines.push('## 4. Investigation Brief (Model / Local Evidence Observations)');
@@ -102,28 +129,36 @@ export function investigationToMarkdown(
   if (!brief) {
     lines.push('_No investigation brief has been generated for this case yet._');
   } else {
-    lines.push(`- **Source:** ${brief.label}`);
+    const legacyFacts = brief.mode === 'gemini' && brief.factsSource !== 'code';
+    const { verifiedEventIds, rejectedEventIds, strippedStatements } = brief.citationCheck;
+    const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    lines.push(`- **Source:** ${mdEscape(brief.label)}`);
     lines.push(`- **Generated at:** ${formatReadableTimestamp(brief.generatedAt)}`);
+    const checked = legacyFacts
+      ? 'checked by an earlier version'
+      : brief.mode === 'local'
+      ? 'written by code from the log events with no AI text; cited event IDs exist in this case'
+      : 'event IDs are checked against this case and some pattern filters remove counts, other accounts and outcome claims; remaining AI text can still be wrong';
     lines.push(
-      `- **Citation validation:** ${brief.citationCheck.valid ? 'Passed' : 'Fallback applied'} (${brief.citationCheck.verifiedEventIds.length} verified event ID${brief.citationCheck.verifiedEventIds.length === 1 ? '' : 's'}, ${brief.citationCheck.rejectedEventIds.length} rejected)`,
+      `- **Citation check:** ${checked} (${count(verifiedEventIds.length, 'cited event ID')} found, ${count(rejectedEventIds.length, 'unknown event ID')} rejected, ${count(strippedStatements, 'rejected statement')})`,
     );
     if (brief.fallbackReason) {
-      lines.push(`- **Fallback note:** ${brief.fallbackReason}`);
+      lines.push(`- **${brief.mode === 'local' ? 'Fallback' : 'Brief note'}:** ${mdEscape(brief.fallbackReason)}`);
     }
     lines.push('- **Scope notice:** Advisory summary only; detection priority and analyst disposition are independent.');
     lines.push('');
 
-    lines.push('### Observed Facts');
+    lines.push(`### Observed Facts (${legacyFacts ? 'written by an earlier version, not verified' : 'computed from log events'})`);
     for (const f of brief.observedFacts) {
-      const cites = f.citations.length ? ` [${f.citations.map((c) => `\`${c}\``).join(', ')}]` : '';
-      lines.push(`- ${f.statement}${cites}`);
+      const cites = f.citations.length ? ` [${f.citations.map((c) => codeSpan(c)).join(', ')}]` : '';
+      lines.push(`- ${mdEscape(f.statement)}${cites}`);
     }
     lines.push('');
 
-    lines.push('### Possible Interpretation');
+    lines.push(`### Possible Interpretation: ${brief.mode === 'gemini' ? 'AI interpretation — not verified fact' : 'Rule-based interpretation'}`);
     for (const p of brief.possibleInterpretation) {
-      const cites = p.citations.length ? ` [${p.citations.map((c) => `\`${c}\``).join(', ')}]` : '';
-      lines.push(`- ${p.statement}${cites}`);
+      const cites = p.citations.length ? ` [${p.citations.map((c) => codeSpan(c)).join(', ')}]` : '';
+      lines.push(`- ${mdEscape(p.statement)}${cites}`);
     }
     lines.push('');
 
@@ -144,7 +179,7 @@ export function investigationToMarkdown(
 
     lines.push('### Next Manual Check');
     for (const n of brief.nextManualCheck) {
-      lines.push(`- ${n}`);
+      lines.push(`- ${mdEscape(n)}`);
     }
   }
   lines.push('');
@@ -152,9 +187,15 @@ export function investigationToMarkdown(
   lines.push('## 5. Analyst Judgment');
   lines.push('');
   lines.push(`- **Status:** ${status}`);
-  lines.push(`- **Disposition:** ${disposition}`);
+  lines.push(`- **Disposition:** ${mdEscape(disposition)}`);
   lines.push(`- **Last updated:** ${updatedAt}`);
-  lines.push(`- **Analyst note:** ${note}`);
+  if (note) {
+    // Fenced so the note keeps its line breaks and nothing in it is interpreted
+    const fence = backticks(note, 3);
+    lines.push('- **Analyst note:**', '', `${fence}text`, note, fence);
+  } else {
+    lines.push('- **Analyst note:** _No analyst note recorded yet._');
+  }
   lines.push('');
 
   lines.push('## 6. Ordered Event Evidence');
@@ -168,7 +209,7 @@ export function investigationToMarkdown(
     const action = incident.format === 'ssh' ? (e.sshEvent ?? 'other') : `${e.method ?? ''} ${e.status ?? ''}`.trim();
     const rulesCell = e.ruleIds.length ? e.ruleIds.map((r) => `\`${r}\``).join(', ') : '—';
     lines.push(
-      `| \`${e.eventId}\` | ${e.lineNo} | ${formatReadableTimestamp(e.timestamp)} | \`${e.ip ?? '—'}\` | ${mdEscape(target)} | ${mdEscape(action)} | ${rulesCell} | ${e.riskScore} | \`${mdEscape(e.raw)}\` |`,
+      `| \`${e.eventId}\` | ${e.lineNo} | ${formatReadableTimestamp(e.timestamp)} | ${codeSpan(e.ip ?? '—', true)} | ${mdEscape(target)} | ${mdEscape(action)} | ${rulesCell} | ${e.riskScore} | ${codeSpan(e.raw, true)} |`,
     );
   }
   lines.push('');

@@ -1,5 +1,5 @@
 import type { AnalysisResult, DetectionEvent } from "@/lib/detection/types";
-import { buildRedactedEvidence } from "@/lib/investigation/localSummary";
+import { buildRedactedEvidence, redactSensitiveText } from "@/lib/investigation/localSummary";
 import type { InvestigationBrief, InvestigationCase } from "@/lib/investigation/types";
 import type { PlaybookInput, PlaybookResponse } from "@/lib/playbook/types";
 import { getApiKey } from "./apikey";
@@ -26,17 +26,17 @@ export async function analyzeText(text: string): Promise<AnalysisResult> {
   return res.json();
 }
 
+// The raw log line is not sent on this path; free-text fields are redacted before leaving the browser.
 export function toPlaybookInput(e: DetectionEvent): PlaybookInput {
   return {
     category: e.category,
     ip: e.log.ip,
     severity: e.severity,
     riskScore: e.riskScore,
-    path: e.log.path,
-    username: e.log.username,
+    path: e.log.path && redactSensitiveText(e.log.path, 300),
+    username: e.log.username && redactSensitiveText(e.log.username, 64),
     ruleIds: e.rule.matches.map((m) => m.ruleId),
-    triggers: e.anomaly.triggers,
-    raw: e.log.raw.slice(0, 500),
+    triggers: e.anomaly.triggers.map((t) => redactSensitiveText(t, 150)),
   };
 }
 

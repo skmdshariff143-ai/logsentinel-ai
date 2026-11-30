@@ -1,7 +1,9 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { StoredScan } from "@/lib/storage/history";
-import { safeName } from "./csv";
+import { isSyntheticSourceName } from "@/lib/investigation/builder";
+import { formatEventId } from "@/lib/investigation/eventId";
+import { historyScope, safeName, utcIso } from "./csv";
 
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f:]+)$/i;
 
@@ -14,10 +16,15 @@ export function containmentFor(ip: string, category: string): string[] {
 }
 
 export function downloadPdf(scan: StoredScan) {
+  buildPdf(scan).save(`logsentinel-report-${safeName(scan.source)}-${scan.createdAt.slice(0, 10)}.pdf`);
+}
+
+export function buildPdf(scan: StoredScan): jsPDF {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const s = scan.summary;
   const W = doc.internal.pageSize.getWidth();
   let y = 112;
+  const listed = Math.min(100, scan.flagged.length);
 
   doc.setFillColor(9, 13, 22);
   doc.rect(0, 0, W, 90, "F");
@@ -26,12 +33,18 @@ export function downloadPdf(scan: StoredScan) {
   doc.text("LogSentinel AI - Incident Report", 40, 45);
   doc.setFontSize(9);
   doc.setTextColor(160, 174, 192);
-  doc.text(
-    `Source: ${scan.source}  |  Scan: ${new Date(scan.createdAt).toLocaleString()}  |  Generated: ${new Date().toLocaleString()}`,
-    40,
-    66,
-  );
+  doc.text(`Dataset: ${scan.source}`, 40, 64);
+  doc.text(`Scan: ${utcIso(scan.createdAt)} UTC  |  Generated: ${new Date().toISOString()} UTC`, 40, 78);
   doc.setTextColor(30);
+  for (const line of [
+    ...(isSyntheticSourceName(scan.source) ? ["Synthetic data notice: demonstration data, not real production telemetry."] : []),
+    `${historyScope(scan)}; this PDF lists the top ${listed} of the ${scan.flagged.length} stored.`,
+    "Analyst decisions and notes are only in the per-investigation Markdown report.",
+  ]) {
+    doc.text(line, 40, y);
+    y += 13;
+  }
+  y += 14;
 
   const h = (t: string) => {
     doc.setFontSize(13);
@@ -57,8 +70,8 @@ export function downloadPdf(scan: StoredScan) {
   autoTable(doc, {
     ...base,
     startY: y,
-    head: [["Events analyzed", "Threats", "Threat rate", "Critical / High", "Avg latency", "Format"]],
-    body: [[s.total, s.threats, `${(s.threatRate * 100).toFixed(1)}%`, `${s.critical} / ${s.high}`, `${s.latencyMs} ms`, s.format]],
+    head: [["Events analyzed", "Threats", "Threat rate", "Critical / High", "Batch analysis time", "Format"]],
+    body: [[s.total, s.threats, `${(s.threatRate * 100).toFixed(1)}%`, `${s.critical} / ${s.high}`, `${s.latencyMs.toFixed(1)} ms`, s.format]],
   });
   after();
 
@@ -91,15 +104,15 @@ export function downloadPdf(scan: StoredScan) {
   });
   after();
 
-  h("Flagged Events (top 100 by risk)");
+  h(`Flagged Events (top ${listed} by risk)`);
   autoTable(doc, {
     ...base,
     startY: y,
-    head: [["Line", "IP", "Severity", "Risk", "Category", "Log"]],
+    head: [["Event ID", "IP", "Severity", "Risk", "Category", "Log"]],
     body: scan.flagged
       .slice(0, 100)
-      .map((e) => [e.log.lineNo, e.log.ip ?? "-", e.severity, e.riskScore, e.category, e.log.raw.slice(0, 110)]),
-    columnStyles: { 5: { cellWidth: 190, font: "courier", fontSize: 6 } },
+      .map((e) => [formatEventId(e.log.lineNo), e.log.ip ?? "-", e.severity, e.riskScore, e.category, e.log.raw.slice(0, 110)]),
+    columnStyles: { 0: { cellWidth: 52 }, 5: { cellWidth: 180, font: "courier", fontSize: 6 } },
   });
   after();
 
@@ -115,5 +128,5 @@ export function downloadPdf(scan: StoredScan) {
     columnStyles: { 1: { font: "courier" } },
   });
 
-  doc.save(`logsentinel-report-${safeName(scan.source)}-${scan.createdAt.slice(0, 10)}.pdf`);
+  return doc;
 }

@@ -1,0 +1,33 @@
+{
+  "generator": "scripts/eval-data.ts",
+  "misses": [
+    {
+      "lineNo": 5,
+      "line": "45.238.231.10 - - [14/May/2024:00:03:44 +0000] \"GET /p?cat=1%27%20having%201=1-- HTTP/1.1\" 500 5052 \"-\" \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15\"",
+      "expectedCategory": "SQL Injection",
+      "observedSeverity": "Benign",
+      "observedRuleIds": []
+    },
+    {
+      "lineNo": 10,
+      "line": "45.238.231.10 - - [14/May/2024:00:06:32 +0000] \"GET /ping?h=1.1.1.1%20%26%20ping%20-c%2010%20127.0.0.1 HTTP/1.1\" 200 1424 \"-\" \"Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0\"",
+      "expectedCategory": "Command Injection",
+      "observedSeverity": "Benign",
+      "observedRuleIds": []
+    },
+    {
+      "lineNo": 41,
+      "line": "82.209.119.223 - - [14/May/2024:00:24:46 +0000] \"GET /529x.php HTTP/1.1\" 403 2445 \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"",
+      "expectedCategory": "Vulnerability Scanner",
+      "observedSeverity": "Benign",
+      "observedRuleIds": []
+    },
+    {
+      "lineNo": 2055,
+      "line": "May 14 01:37:29 web01 sshd[32345]: Failed password for root from 203.120.77.107 port 55218 ssh2",
+      "expectedCategory": "Brute Force",
+      "observedSeverity": "Benign",
+      "observedRuleIds": []
+    }
+  ]
+}

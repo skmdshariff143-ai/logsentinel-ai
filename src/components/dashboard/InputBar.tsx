@@ -43,7 +43,13 @@ export default function InputBar({
     if (!f) return;
     if (!/\.(log|txt)$/i.test(f.name)) return onError("Unsupported file type. Please choose a .log or .txt file.");
     if (f.size > MAX_BYTES) return onError(`File is ${(f.size / 1048576).toFixed(1)} MB. The limit is 2 MB; please upload a smaller excerpt.`);
-    onText(await f.text(), f.name, false);
+    let text: string;
+    try {
+      text = await f.text();
+    } catch {
+      return onError(`Could not read ${f.name}. Check that the file still exists and try again.`);
+    }
+    onText(text, f.name, false);
   };
 
   const preset = async (p: (typeof PRESETS)[number]) => {
@@ -150,7 +156,7 @@ export default function InputBar({
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200">
+        <p role="alert" data-testid="input-error" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200">
           {error}
         </p>
       )}

@@ -1,6 +1,6 @@
 # Architecture
 
-LogSentinel AI has one rule: deterministic code decides what is a threat, and an LLM only helps write the response. Everything below is taken from the source under `src/`.
+LogSentinel AI has one rule: deterministic code decides what is a threat, and an LLM only writes optional advisory text (playbooks and parts of investigation briefs, see [AI_DATA_FLOW.md](AI_DATA_FLOW.md)). Everything below is taken from the source under `src/`.
 
 ## Data flow
 
@@ -8,7 +8,7 @@ LogSentinel AI has one rule: deterministic code decides what is a threat, and an
 flowchart TD
   subgraph Browser
     IN["Upload .log/.txt or demo preset"]
-    DASH["Dashboard: Overview, Triage, Evaluation, History"]
+    DASH["Dashboard: Investigations, Compare, Shared Wi-Fi demo, Overview, Raw Events, Evaluation, History"]
     TRI["Triage drawer: playbook panel"]
     HIST[("History: Supabase or localStorage")]
     REP["Reports: jsPDF and CSV"]
@@ -58,7 +58,7 @@ sequenceDiagram
     OFF-->>API: playbook
     API-->>UI: engine offline, with fallbackReason if a key was missing
   else key available
-    API->>LLM: prompt with LOG_DATA block, JSON mode, temperature 0.2, 12 s timeout
+    API->>LLM: prompt with LOG_DATA block, JSON mode, 12 s timeout
     alt timeout, 429, auth error, bad JSON, or failed validation
       LLM-->>API: error or invalid output
       API->>OFF: build from category
@@ -76,12 +76,12 @@ sequenceDiagram
 
 ### 1. Parser (`src/lib/detection/parser.ts`)
 
-Each non-empty line is matched against two regular expressions.
+Each non-blank line is matched against the Apache and SSH regular expressions.
 
-- Apache combined log: IP, timestamp, request (method, path, protocol), status, bytes, referrer, user agent.
+- Apache combined or common format: IP, timestamp, request (method, path, protocol), status, bytes, and referrer and user agent when present.
 - SSH (`sshd`) syslog lines: event type is one of `failed_password`, `invalid_user`, `accepted`, `disconnect`, `other`, plus username, IP and port. SSH lines carry no year, so a reference year is supplied.
 
-Anything else becomes format `unknown` with no IP, and is never flagged by the rules.
+Anything else, including JSON lines, does not become an event. The import report counts it as skipped, with a reason. Line splitting and input limits are in `lines.ts`.
 
 ### 2. Rule engine (`src/lib/detection/ruleEngine.ts`)
 
@@ -97,7 +97,7 @@ Web text (path and query string, or user agent) is normalized first: `+` becomes
 | SCAN-002 | Vulnerability Scanner | probing burst: an IP with 5 or more 4xx responses on sensitive paths (.env, .git, wp-login, phpmyadmin, admin and others), applied to each such failed request | 85 |
 | SSH-001 | Brute Force | failed SSH logins from an IP that crossed a threshold | 85 |
 | SSH-002 | Credential Stuffing | same, and the IP tried 4 or more distinct usernames | 88 |
-| SSH-003 | Brute Force or Credential Stuffing | successful login after the threshold line: probable compromise | 99 |
+| SSH-003 | Brute Force or Credential Stuffing | successful login after the threshold line from the same source (source-level signal; account and time window are checked separately) | 99 |
 
 SSH rules use per-IP context built across the whole file. An IP is marked as attacking at the first failure where any of these holds:
 
@@ -136,9 +136,9 @@ Severity thresholds on `risk`: Critical at 85 or more, High at 65 or more, Mediu
 
 ### 5. Playbook generation (`src/lib/playbook/`)
 
-- Provider choice (`auto`): a key pasted in the UI wins (`gsk_` prefix means Groq, anything else Gemini), then `GEMINI_API_KEY`, then `GROQ_API_KEY`, then offline.
+- Provider choice (`auto`): an `x-llm-api-key` header wins (`gsk_` prefix means Groq, anything else Gemini), then `GEMINI_API_KEY`, then `GROQ_API_KEY`, then offline. The UI offers no way to enter a key.
 - Offline playbooks (`offline.ts`) cover every category, with fixed ATT&CK mappings: the four web attack categories map to T1190 (Initial Access), Brute Force to T1110.001, Credential Stuffing to T1110.004 (Credential Access), Vulnerability Scanner to T1595.002 (Reconnaissance), and Anomalous Behavior to T1595.
-- Model calls use JSON output with a response schema (Gemini) or JSON mode (Groq), temperature 0.2, and a 12 second timeout. Defaults are `gemini-2.5-flash` and `llama-3.3-70b-versatile`.
+- Model calls use JSON output with a response schema (Gemini) or JSON mode (Groq), temperature 0.2 (not sent to `gemini-4-*` models), and a 12 second timeout. Defaults are `gemini-4-hydrogen` and `llama-3.3-70b-versatile`.
 - The reply is validated, then command filtering applies. Category and severity are replaced with the engine's values. If no command survives the filter, the offline commands are used.
 
 ### 6. Storage and reports
@@ -149,9 +149,9 @@ Severity thresholds on `risk`: Critical at 85 or more, High at 65 or more, Mediu
 
 | Concern | Rules + anomaly (decides) | LLM-only | Our choice |
 |---|---|---|---|
-| Latency | Measured about 11.3 ms per 1,000 lines on the author's machine | A network call per line or batch; the playbook call has a 12 s timeout | Detect locally, call an LLM only for flagged events the user opens |
-| Cost | No per-line cost | Per-token cost or free-tier quota burned by every benign line | LLM used only for playbook text, and optional |
-| Determinism | Same input gives the same verdict | Output can vary run to run | Verdict is deterministic; model temperature 0.2 applies only to playbook text |
+| Latency | About 10.9 ms per 1,000 lines in the committed `eval-metrics.json` | A network call per line or batch; the playbook call has a 12 s timeout | Detect locally, call an LLM only for flagged events the user opens |
+| Cost | No per-line cost | Per-token cost or free-tier quota burned by every benign line | LLM used only for playbook and brief text, and optional |
+| Determinism | Same input gives the same verdict | Output can vary run to run | Verdict is deterministic; model text does not change it |
 | Offline use | Works with no network | Needs a provider | Offline MITRE playbook as fallback |
 | Prompt injection | Log text never changes the verdict | Attacker-controlled log text sits inside the prompt that decides | Log text is delimited as untrusted data, and the model's category and severity are discarded |
 | Explainability | Rule IDs, confidences and feature values are shown | A free-text justification that cannot be checked | Every alert cites rule IDs and anomaly triggers |
@@ -160,6 +160,6 @@ The anomaly layer is kept for explainability and as a safety net for unknown pat
 
 ## Known gaps
 
-- No authentication or rate limiting on the API routes.
+- No authentication. `/api/brief`, `/api/playbook` and note saves are rate limited in memory per server instance; `/api/analyze` is not rate limited.
 - Detection context (per-IP counts, z-score mean) is per upload only.
 - Benchmark is synthetic, so the numbers in `src/data/eval-metrics.json` are an upper bound on real performance.

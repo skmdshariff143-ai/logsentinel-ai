@@ -38,13 +38,12 @@ describe('POST /api/brief event ID contract', () => {
     };
     generateContentMock.mockResolvedValue({
       text: JSON.stringify({
-        observedFacts: [
-          { statement: 'Failure observed.', citations: ['EVT-0001'] },
+        possibleInterpretation: [
+          { statement: 'This may be guessing.', citations: ['EVT-0001'] },
           { statement: 'Ghost A.', citations: ['EVT-0999'] },
           { statement: 'Ghost B.', citations: ['EVT-10000'] },
           { statement: 'Ghost C.', citations: ['EVT-20001'] },
         ],
-        possibleInterpretation: [],
         missingEvidence: [],
         nextManualCheck: [],
       }),
@@ -53,7 +52,8 @@ describe('POST /api/brief event ID contract', () => {
     expect(res.status).toBe(200);
     const brief = await res.json();
     expect(brief.mode).toBe('gemini');
-    expect(brief.citationCheck.verifiedEventIds).toEqual(['EVT-0001']);
+    expect(brief.possibleInterpretation).toEqual([{ statement: 'This may be guessing.', citations: ['EVT-0001'] }]);
+    expect(brief.citationCheck.verifiedEventIds).not.toContain('EVT-0999');
     expect(brief.citationCheck.rejectedEventIds).toEqual(expect.arrayContaining(['EVT-0999', 'EVT-10000']));
     const prompt = generateContentMock.mock.calls[0][0].contents as string;
     expect(prompt).not.toContain('EVT-20001');
@@ -72,13 +72,12 @@ describe('POST /api/brief event ID contract', () => {
     };
     generateContentMock.mockResolvedValue({
       text: JSON.stringify({
-        observedFacts: [{ statement: 'Accepted login.', citations: ['EVT-20000'] }],
-        possibleInterpretation: [],
+        possibleInterpretation: [{ statement: 'This may be routine.', citations: ['EVT-20000'] }],
         missingEvidence: [],
         nextManualCheck: [],
       }),
     });
     const brief = await (await post(shifted)).json();
-    expect(brief.citationCheck.verifiedEventIds).toEqual(['EVT-20000']);
+    expect(brief.possibleInterpretation[0].citations).toEqual(['EVT-20000']);
   });
 });

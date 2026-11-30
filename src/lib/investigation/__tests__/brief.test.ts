@@ -100,9 +100,9 @@ describe('investigation brief redaction, citation validation, and fallback', () 
           { statement: `A successful root login followed at ${compromiseId}.`, citations: [compromiseId] },
         ],
         possibleInterpretation: [
-          { statement: 'Pattern matches brute-force password guessing resulting in login access.', citations: [compromiseId] },
+          { statement: 'The pattern may indicate brute-force password guessing.', citations: [compromiseId] },
         ],
-        missingEvidence: ['Host shell history is not present in sshd auth logs.'],
+        missingEvidence: ['No shell history logs are present.'],
         nextManualCheck: ['Verify whether root login from 198.51.100.44 was authorized.'],
       }),
     });

@@ -1,0 +1,13 @@
+Mar 14 10:00:01 web01 sshd[5001]: Failed password for alice from 198.51.100.23 port 50001 ssh2
+Mar 14 10:00:02 web01 sshd[5002]: Failed password for alice from 198.51.100.23 port 50002 ssh2
+Mar 14 10:00:03 web01 sshd[5003]: Failed password for alice from 198.51.100.23 port 50003 ssh2
+Mar 14 10:00:04 web01 sshd[5004]: Failed password for alice from 198.51.100.23 port 50004 ssh2
+Mar 14 10:00:05 web01 sshd[5005]: Failed password for alice from 198.51.100.23 port 50005 ssh2
+Mar 14 10:00:06 web01 sshd[5006]: Failed password for alice from 198.51.100.23 port 50006 ssh2
+Mar 14 10:00:20 web01 sshd[5007]: Accepted password for alice from 198.51.100.23 port 50007 ssh2
+10.20.0.5 - - [14/Mar/2026:10:05:00 +0000] "GET /index.html HTTP/1.1" 200 512 "-" "Mozilla/5.0"
+10.20.0.5 - - [14/Mar/2026:10:05:02 +0000] "GET /about.html HTTP/1.1" 200 640 "-" "Mozilla/5.0"
+
+10.20.0.5 - - [14/Mar/2026:10:05:02 +0000] "GET /about.html HTTP/1.1" 200 640 "-" "Mozilla/5.0"
+10.20.0.5 - - [14/Mar/2026:25:00:00 +0000] "GET /contact.html HTTP/1.1" 200 480 "-" "Mozilla/5.0"
+<script>alert(1)</script> this line is not a log record
