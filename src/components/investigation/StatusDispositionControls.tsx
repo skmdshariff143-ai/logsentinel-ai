@@ -8,7 +8,7 @@ import {
   type InvestigationDisposition,
   type InvestigationStatus,
 } from "@/lib/investigation/types";
-import { canRetry, outcomeText, type RecordSaveState } from "@/lib/storage/save-outcome";
+import { HELD_UNTIL_RELOAD, canRetry, outcomeText, type RecordSaveState } from "@/lib/storage/save-outcome";
 
 const STATUS_META: Record<InvestigationStatus, { description: string; tone: string }> = {
   New: {
@@ -228,15 +228,17 @@ function saveTone(state: RecordSaveState): string {
 export function SaveStatusIndicator({
   state,
   onRetry,
+  onUseNewer,
   conflictAt,
 }: {
   state: SaveIndicatorState;
   onRetry?: () => void;
+  onUseNewer?: () => void;
   conflictAt?: string;
 }) {
   const text =
     state === "conflict" && conflictAt
-      ? `Not saved: a newer version of this note exists (saved ${new Date(conflictAt).toLocaleTimeString()}). Your text is kept here.`
+      ? `Not saved: a newer version of this note exists (saved ${new Date(conflictAt).toLocaleTimeString()}). ${HELD_UNTIL_RELOAD}`
       : state !== "idle" && outcomeText(state);
   return (
     <div role="status" aria-live="polite" className="min-h-4 text-xs">
@@ -250,6 +252,15 @@ export function SaveStatusIndicator({
               className="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
             >
               Retry save
+            </button>
+          )}
+          {state === "conflict" && onUseNewer && (
+            <button
+              type="button"
+              onClick={onUseNewer}
+              className="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
+            >
+              Use newer version
             </button>
           )}
         </span>
@@ -266,6 +277,7 @@ export default function StatusDispositionControls({
   disabled = false,
   saveState = "idle",
   onRetrySave,
+  onUseNewer,
   conflictAt,
 }: {
   status: InvestigationStatus;
@@ -275,6 +287,7 @@ export default function StatusDispositionControls({
   disabled?: boolean;
   saveState?: SaveIndicatorState;
   onRetrySave?: () => void;
+  onUseNewer?: () => void;
   conflictAt?: string;
 }) {
   return (
@@ -284,7 +297,7 @@ export default function StatusDispositionControls({
         <DispositionInput value={disposition} onChange={onDispositionChange} disabled={disabled} />
       </div>
       <div className="mt-2">
-        <SaveStatusIndicator state={saveState} onRetry={onRetrySave} conflictAt={conflictAt} />
+        <SaveStatusIndicator state={saveState} onRetry={onRetrySave} onUseNewer={onUseNewer} conflictAt={conflictAt} />
       </div>
     </div>
   );

@@ -127,7 +127,7 @@ test("a note only the server kept is not described as saved in this browser afte
 
 test.describe("an edit only this tab holds, while another tab writes", () => {
   const RECORDS = "logsentinel.investigations.v1";
-  const NOT_SAVED = "No save confirmed. Your text is kept here.";
+  const NOT_SAVED = "No save confirmed. Your text is kept on this page until you reload or close it.";
   const NEWER = "Not saved: a newer version of this note exists";
   const OTHER_NOTE = "synthetic note from the second tab";
 
@@ -207,6 +207,88 @@ test.describe("an edit only this tab holds, while another tab writes", () => {
     await saveStatus(page).getByRole("button", { name: "Retry save" }).click();
     expect((await sent).postDataJSON().record.note).toBe(NOTE);
     await expect(saveStatus(page)).toHaveText("Saved on server. This browser could not keep a copy.");
+  });
+
+  test("an unedited form shows the note another tab saved", async ({ page, context }) => {
+    const other = await context.newPage();
+    await openUploadedCase(page);
+    await openUploadedCase(other);
+    await saveInOtherTab(page, other);
+    await expect(dialogOf(page).getByLabel("Analyst note")).toHaveValue(OTHER_NOTE);
+    await expect(dialogOf(page)).not.toContainText("Unsaved changes");
+  });
+
+  for (const retry of [false, true]) {
+    test(`an edited form is a conflict, not an overwrite, when another tab saves the same case${retry ? " (Retry overwrites)" : ""}`, async ({ page, context }) => {
+      const other = await context.newPage();
+      await openUploadedCase(page);
+      await openUploadedCase(other);
+      await dialogOf(page).getByLabel("Analyst note").fill(NOTE);
+      const puts: string[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "PUT") puts.push(r.url());
+      });
+      await saveInOtherTab(page, other);
+      await expect(saveStatus(page)).toContainText(NEWER);
+      await expect(saveStatus(page).getByRole("button", { name: "Retry save" })).toBeVisible();
+      await expect(saveStatus(page).getByRole("button", { name: "Use newer version" })).toBeVisible();
+      await expect(dialogOf(page).getByLabel("Analyst note")).toHaveValue(NOTE);
+      await expect(dialogOf(page).getByRole("button", { name: "Save analyst record" })).toBeDisabled();
+      expect(puts).toEqual([]);
+      const kept = await other.evaluate(async (key) => {
+        const server = await (await fetch("/api/investigations", { cache: "no-store" })).json();
+        return JSON.stringify(server.records) + localStorage.getItem(key);
+      }, RECORDS);
+      expect(kept).toContain(OTHER_NOTE);
+      expect(kept).not.toContain(NOTE);
+
+      if (retry) {
+        const sent = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/api/investigations"));
+        await saveStatus(page).getByRole("button", { name: "Retry save" }).click();
+        expect((await sent).postDataJSON().record.note).toBe(NOTE);
+      } else {
+        await saveStatus(page).getByRole("button", { name: "Use newer version" }).click();
+        await expect(dialogOf(page).getByLabel("Analyst note")).toHaveValue(OTHER_NOTE);
+        await expect(saveStatus(page)).not.toContainText(NEWER);
+        await expect(dialogOf(page).getByRole("button", { name: "Save analyst record" })).toBeEnabled();
+      }
+    });
+  }
+
+  test("a brief another tab saved is kept when this tab saves", async ({ page, context }) => {
+    const other = await context.newPage();
+    await openUploadedCase(page);
+    await openUploadedCase(other);
+    await dialogOf(other).getByRole("button", { name: "Generate Investigation Brief" }).click();
+    await expect(dialogOf(other)).toContainText("Local evidence summary");
+    await expect(saveStatus(other)).toHaveText("Saved on server");
+    await expect(dialogOf(page)).toContainText("Local evidence summary");
+
+    const sent = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/api/investigations"));
+    await save(page);
+    const record = (await sent).postDataJSON().record;
+    expect(record.note).toBe(NOTE);
+    expect(record.brief).toBeTruthy();
+  });
+
+  test("a brief generated after a failed save survives Retry and is sent by the next save", async ({ page }) => {
+    await failBrowserWrites(page);
+    await onPut(page, (route) => route.abort());
+    await openUploadedCase(page);
+    await save(page);
+    await expectHeld(page, NOT_SAVED);
+    await dialogOf(page).getByRole("button", { name: "Generate Investigation Brief" }).click();
+    await expect(dialogOf(page)).toContainText("Local evidence summary");
+    await expect(dialogOf(page)).toContainText("The new investigation brief is not saved");
+
+    await page.unroute("**/api/investigations");
+    await saveStatus(page).getByRole("button", { name: "Retry save" }).click();
+    await expect(saveStatus(page)).toHaveText("Saved on server. This browser could not keep a copy.");
+    await expect(dialogOf(page)).toContainText("Local evidence summary");
+
+    const sent = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/api/investigations"));
+    await dialogOf(page).getByRole("button", { name: "Save analyst record" }).click();
+    expect((await sent).postDataJSON().record.brief).toBeTruthy();
   });
 
   test("a save the server accepted before a newer one is a conflict, and a brief does not replace the newer note", async ({ page, context }) => {

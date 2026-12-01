@@ -208,7 +208,8 @@ The scenarios are few and written by the same author as the detector. Method and
 - Saved briefs from earlier versions are flagged, not rewritten.
 - When the syslog month drops by six or more (December to January), the parser moves to the next year. If lines across New Year arrive shuffled, a late December line can be given the following year and a link can be missed.
 - Per-IP limits trust proxy headers (see [Request limits](#request-limits)). Each limiter remembers at most 2,000 addresses, so a client that invents many can push others out. The workspace cap (`MAX_WORKSPACES`, default 500) counts files on disk only, so on a read-only host it does not limit the in-memory fallback.
-- A note that hit a save conflict is kept only until the page reloads; after a reload the newer server copy wins.
+- A note that failed to save or hit a save conflict is kept only until the page reloads; after a reload the newer server copy wins.
+- Edits made on two different devices are not protected: only tabs of one browser see each other's saves.
 - A save request is given up after 15 seconds and shown as unconfirmed. Until a first save succeeds, saves are sent one at a time, so each queued save ahead can add up to 15 seconds of waiting.
 - When more than 50 failures fall inside the window, only the 50 most recent event IDs are kept as citations; the count stays exact.
 - Category labels such as "Brute Force" still come from the rule engine's category names.

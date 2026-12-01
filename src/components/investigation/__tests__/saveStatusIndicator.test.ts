@@ -12,8 +12,15 @@ describe('SaveStatusIndicator', () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('Not saved: a newer version of this note exists');
     expect(html).toContain(new Date(conflictAt).toLocaleTimeString());
-    expect(html).toContain('Your text is kept here.');
+    expect(html).toContain('Your text is kept on this page until you reload or close it.');
     expect(html).toContain('Retry save');
+  });
+
+  it('offers Use newer version beside Retry for a conflict only when given a handler', () => {
+    const conflictAt = '2026-11-28T10:00:02.000Z';
+    expect(render({ state: 'conflict', conflictAt, onRetry: () => undefined, onUseNewer: () => undefined })).toContain('Use newer version');
+    expect(render({ state: 'conflict', conflictAt, onRetry: () => undefined })).not.toContain('Use newer version');
+    expect(render({ state: 'failed', onRetry: () => undefined, onUseNewer: () => undefined })).not.toContain('Use newer version');
   });
 
   it('offers Retry for an unconfirmed save and not for a memory fallback', () => {

@@ -55,6 +55,49 @@ export function trapTabIndex(count: number, index: number, shift: boolean): numb
   return index < 0 || index === count - 1 ? 0 : null;
 }
 
+interface Draft {
+  status: InvestigationStatus;
+  disposition: InvestigationDisposition;
+  note: string;
+}
+
+const draftOf = (r: AnalystRecord | null): Draft => ({
+  status: r?.status ?? "New",
+  disposition: r?.disposition ?? "Unreviewed",
+  note: r?.note ?? "",
+});
+
+const normalDisposition = (d: Draft) => d.disposition.trim() || "Unreviewed";
+
+const sameDraft = (a: Draft, b: Draft) =>
+  a.status === b.status && normalDisposition(a) === normalDisposition(b) && a.note === b.note;
+
+/** The brief to show and save: one this tab just generated, else the one on the record the draft follows. */
+export const currentBrief = (generated: InvestigationBrief | null, base: AnalystRecord | null) =>
+  generated ?? base?.brief ?? null;
+
+/** A brief generated here stays until the record carries that same brief, so the next save still includes it. */
+export const keepGenerated = (generated: InvestigationBrief | null, record: AnalystRecord | null) =>
+  generated && record?.brief?.generatedAt !== generated.generatedAt ? generated : null;
+
+/**
+ * Where the form stands when `record` arrives. An unedited draft follows a newer record; an edited one stays
+ * and is flagged stale only if the record's status, disposition or note differ from the base, so a save cannot
+ * silently replace what another tab wrote. A record equal to the draft is this tab's own save and is adopted.
+ */
+export function reconcileDraft(
+  draft: Draft,
+  base: AnalystRecord | null,
+  record: AnalystRecord | null,
+): { base: AnalystRecord | null; draft: Draft; stale: boolean } {
+  if (!record) return { base: record, draft, stale: false };
+  const edited = !sameDraft(draft, draftOf(base));
+  const newer = Date.parse(record.updatedAt) > (Date.parse(base?.updatedAt ?? "") || 0);
+  const changed = !sameDraft(draftOf(record), draftOf(base));
+  if (newer && edited && changed && !sameDraft(draft, draftOf(record))) return { base, draft, stale: true };
+  return { base: record, draft: edited ? draft : draftOf(record), stale: false };
+}
+
 export default function InvestigationDetail({
   incident,
   record,
@@ -82,8 +125,21 @@ export default function InvestigationDetail({
   const [status, setStatus] = useState<InvestigationStatus>(record?.status ?? "New");
   const [disposition, setDisposition] = useState<InvestigationDisposition>(record?.disposition ?? "Unreviewed");
   const [note, setNote] = useState<string>(record?.note ?? "");
+  // `base` is the record the draft started from; `stale` means a newer one arrived while the draft was edited
+  // A brief generated here and not yet on the record; otherwise the brief is the record's
+  const [generated, setGenerated] = useState<InvestigationBrief | null>(null);
+  const [sync, setSync] = useState({ seen: record, base: record, stale: false });
+  if (record !== sync.seen) {
+    const next = reconcileDraft({ status, disposition, note }, sync.base, record);
+    setSync({ seen: record, base: next.base, stale: next.stale });
+    if (!next.stale) setGenerated(keepGenerated(generated, record));
+    setStatus(next.draft.status);
+    setDisposition(next.draft.disposition);
+    setNote(next.draft.note);
+  }
+  const { base, stale } = sync;
+  const brief = currentBrief(generated, base);
   const [saving, setSaving] = useState(false);
-  const [brief, setBrief] = useState<InvestigationBrief | null>(record?.brief ?? null);
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(initialEventId ?? null);
   const [briefUnsaved, setBriefUnsaved] = useState(false);
   // A brief can resolve long after the click; this holds what is current then, and null once the dialog is gone
@@ -113,12 +169,11 @@ export default function InvestigationDetail({
   const normalizedDisposition = disposition.trim() || "Unreviewed";
   const dirty =
     briefUnsaved ||
-    status !== (record?.status ?? "New") ||
-    normalizedDisposition !== (record?.disposition ?? "Unreviewed") ||
-    note !== (record?.note ?? "");
-  const saveProblem = saveState === "failed" || saveState === "conflict";
-  const where = saveState === "idle" ? null : savedWhere(saveState);
-  const allSaved = saveState === "idle" || saveState === "saved" || saveState === "saved-server-only";
+    !sameDraft({ status, disposition, note }, draftOf(base));
+  const shownState: SaveIndicatorState = stale ? "conflict" : saveState;
+  const saveProblem = shownState === "failed" || shownState === "conflict";
+  const where = shownState === "idle" ? null : savedWhere(shownState);
+  const allSaved = shownState === "idle" || shownState === "saved" || shownState === "saved-server-only";
 
   const confirmDiscard = useCallback(
     () => !dirty || window.confirm("Discard unsaved changes to this investigation?"),
@@ -146,7 +201,8 @@ export default function InvestigationDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [requestClose]);
 
-  const handleSave = async () => {
+  const handleSave = async (overwrite = false) => {
+    if (stale && !overwrite) return;
     setSaving(true);
     try {
       const next: AnalystRecord = {
@@ -165,11 +221,21 @@ export default function InvestigationDetail({
     }
   };
 
-  const handleBriefGenerated = async (generated: InvestigationBrief) => {
+  const useNewer = () => {
+    const draft = draftOf(record);
+    setStatus(draft.status);
+    setDisposition(draft.disposition);
+    setNote(draft.note);
+    setSync({ seen: record, base: record, stale: false });
+    setGenerated(null);
+    setBriefUnsaved(false);
+  };
+
+  const handleBriefGenerated = async (newBrief: InvestigationBrief) => {
     // shortcut: a brief that resolves after the dialog closed is dropped; keep pending briefs in the storage hook if analysts need them
     if (!latest.current) return;
-    setBrief(generated);
-    const next = briefSaveRecord(incident.caseKey, latest.current.record, latest.current.saveState, generated);
+    setGenerated(newBrief);
+    const next = briefSaveRecord(incident.caseKey, latest.current.record, latest.current.saveState, newBrief);
     setBriefUnsaved(!next);
     if (next) await onSaveRecord(next);
   };
@@ -187,8 +253,8 @@ export default function InvestigationDetail({
     const md = investigationToMarkdown(incident, currentRecord, brief, {
       unsaved: dirty || saveProblem,
       // "saved" needs no qualifier beside the time
-      savedWhere: saveState === "saved" ? null : where,
-      savedLabel: saveState === "server-copy" ? "record time" : "last saved",
+      savedWhere: shownState === "saved" ? null : where,
+      savedLabel: shownState === "server-copy" ? "record time" : "last saved",
     });
     const fileName = `investigation-${safeName(incident.id)}-${safeName(incident.sourceIp)}.md`;
     downloadBlob(fileName, md, "text/markdown;charset=utf-8");
@@ -319,9 +385,9 @@ export default function InvestigationDetail({
                 Stored independently of engine priority and AI brief text. The save status shows where this record was stored.
               </p>
             </div>
-            {record?.updatedAt && !saveProblem && saveState !== "saving" ? (
+            {record?.updatedAt && !saveProblem && shownState !== "saving" ? (
               <span className="text-xs text-slate-500">
-                {`${saveState === "server-copy" ? "Record time" : "Last saved"}: ${formatReadableTimestamp(record.updatedAt)}${where ? ` (${where})` : ""}`}
+                {`${shownState === "server-copy" ? "Record time" : "Last saved"}: ${formatReadableTimestamp(record.updatedAt)}${where ? ` (${where})` : ""}`}
               </span>
             ) : null}
           </div>
@@ -332,9 +398,10 @@ export default function InvestigationDetail({
             onStatusChange={setStatus}
             onDispositionChange={setDisposition}
             disabled={saving}
-            saveState={saving ? "saving" : saveState}
-            onRetrySave={onRetrySave}
-            conflictAt={conflictAt}
+            saveState={saving ? "saving" : shownState}
+            onRetrySave={stale ? () => void handleSave(true) : onRetrySave}
+            onUseNewer={stale ? useNewer : undefined}
+            conflictAt={stale ? record?.updatedAt : conflictAt}
           />
 
           <label className="mt-3 block text-xs text-slate-300">
@@ -353,17 +420,17 @@ export default function InvestigationDetail({
             <span className="text-xs text-slate-500">
               {dirty
                 ? "Unsaved changes"
-                : saveProblem || saveState === "saving"
+                : saveProblem || shownState === "saving"
                   ? ""
                   : !record?.updatedAt
                     ? "No saved record for this case"
-                    : saveState === "server-copy"
+                    : shownState === "server-copy"
                       ? "No unsaved changes"
                       : `All analyst changes saved${allSaved ? "" : " in this browser"}`}
             </span>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || stale}
               onClick={() => void handleSave()}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
             >

@@ -15,6 +15,9 @@ export type RefusedStatus = keyof typeof REFUSAL_REASONS;
 
 export const isRefusedStatus = (status: number): status is RefusedStatus => status in REFUSAL_REASONS;
 
+/** Honest scope of held text: nothing stores it, so a reload loses it. */
+export const HELD_UNTIL_RELOAD = 'Your text is kept on this page until you reload or close it.';
+
 /** `short` sits beside a save time; it is null when nothing acknowledged the save. */
 interface OutcomeCopy {
   text: string;
@@ -59,8 +62,8 @@ const OUTCOMES = {
     short: 'loaded from the server; no browser copy of this version',
     retry: false,
   },
-  failed: { text: 'No save confirmed. Your text is kept here.', short: null, retry: true },
-  conflict: { text: 'Not saved: a newer version of this note exists. Your text is kept here.', short: null, retry: true },
+  failed: { text: `No save confirmed. ${HELD_UNTIL_RELOAD}`, short: null, retry: true },
+  conflict: { text: `Not saved: a newer version of this note exists. ${HELD_UNTIL_RELOAD}`, short: null, retry: true },
 } satisfies Record<string, OutcomeCopy>;
 
 export type SaveState = keyof typeof OUTCOMES;

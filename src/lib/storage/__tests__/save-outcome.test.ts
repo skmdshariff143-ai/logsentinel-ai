@@ -55,7 +55,15 @@ afterEach(() => void vi.unstubAllGlobals());
 describe('the failed wording', () => {
   it('does not state that nothing was saved, because a lost reply leaves the server outcome unknown', async () => {
     const { outcomeText } = await import('../save-outcome');
-    expect(outcomeText('failed')).toBe('No save confirmed. Your text is kept here.');
+    expect(outcomeText('failed')).toBe('No save confirmed. Your text is kept on this page until you reload or close it.');
+  });
+
+  it('never promises held text survives a reload', async () => {
+    const { outcomeText } = await import('../save-outcome');
+    for (const state of ['failed', 'conflict'] as const) {
+      expect(outcomeText(state)).toContain('until you reload or close it');
+      expect(outcomeText(state)).not.toContain('kept here.');
+    }
   });
 });
 
