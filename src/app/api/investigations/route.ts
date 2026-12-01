@@ -59,7 +59,7 @@ export async function PUT(request: Request): Promise<Response> {
 
   const existing = readWorkspaceCookie(request);
   if (!isValidWorkspaceId(existing) && (await workspaceLimitReached())) {
-    return Response.json({ error: 'Server workspace limit reached; notes stay in this browser only.' }, { status: 503 });
+    return Response.json({ error: 'Server workspace limit reached; the note was not stored on the server.' }, { status: 503 });
   }
   const workspaceId = isValidWorkspaceId(existing) ? existing : crypto.randomUUID();
   if (workspaceId !== existing) await adoptLegacyStore(workspaceId);

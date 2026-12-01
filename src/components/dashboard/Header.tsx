@@ -25,7 +25,7 @@ export default function Header({
 
   return (
     <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3.5">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5 md:flex-nowrap">
         <div className="flex min-w-0 items-center gap-2.5 shrink-0">
           <Shield size={20} className="shrink-0 text-sky-400" aria-hidden="true" />
           <span className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">
@@ -33,12 +33,14 @@ export default function Header({
           </span>
         </div>
 
+        {/* Below md the status wraps onto its own row; title tooltips do not exist on touch, so the caveat is also text */}
         <p
-          className="hidden truncate text-xs text-slate-400 md:block"
+          className="order-last w-full min-w-0 break-words text-xs text-slate-400 md:order-none md:w-auto"
           role="status"
           title="Configuration only. If an AI call fails or the server AI budget is spent, a local fallback is shown with the reason."
         >
           {statusLabel}
+          {health === "online" && <span className="block text-slate-400">Configuration only</span>}
         </p>
 
         <div className="flex items-center gap-3 shrink-0">

@@ -16,6 +16,13 @@ describe('SaveStatusIndicator', () => {
     expect(html).toContain('Retry save');
   });
 
+  it('offers Retry for an unconfirmed save and not for a memory fallback', () => {
+    const html = render({ state: 'unconfirmed', onRetry: () => undefined });
+    expect(html).toContain('Saved in this browser; server save unconfirmed.');
+    expect(html).toContain('Retry save');
+    expect(render({ state: 'server-memory', onRetry: () => undefined })).not.toContain('Retry save');
+  });
+
   it('still offers Retry for a plain failure and none for saved', () => {
     expect(render({ state: 'failed', onRetry: () => undefined })).toContain('Retry save');
     expect(render({ state: 'saved', onRetry: () => undefined })).not.toContain('Retry save');

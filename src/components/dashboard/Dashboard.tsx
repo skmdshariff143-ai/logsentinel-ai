@@ -95,10 +95,6 @@ export default function Dashboard() {
     return idx >= 0 ? history.slice(idx + 1) : history;
   }, [history, activeSource]);
 
-  const savedNoteKeys = useMemo(
-    () => new Set(Object.values(records).filter((r) => r.note.trim() !== "").map((r) => r.caseKey)),
-    [records],
-  );
   const { incidents, benignWindows, allCases } = useMemo(() => {
     if (!result || !activeSource) {
       return { incidents: [] as InvestigationCase[], benignWindows: [] as InvestigationCase[], allCases: [] as InvestigationCase[] };
@@ -413,7 +409,6 @@ export default function Dashboard() {
               sides={wifiSides}
               loading={loading}
               saveStates={saveStates}
-              savedNoteKeys={savedNoteKeys}
               focusHeading={wifiFocusPending}
               onHeadingFocused={onWifiHeadingFocused}
               onLoad={() => void loadSharedWifiDemo()}

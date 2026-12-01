@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeLogs } from '@/lib/detection';
 import { buildInvestigations } from '@/lib/investigation/builder';
 import { describeSharedWifiSide, SHARED_WIFI_DEMO_SIDES, type SharedWifiSideView } from '@/lib/investigation/sharedWifiDemo';
+import type { RecordSaveState } from '@/lib/storage/save-outcome';
 import SharedWifiCompare from '../SharedWifiCompare';
 
 const views = (): SharedWifiSideView[] =>
@@ -16,15 +17,13 @@ const views = (): SharedWifiSideView[] =>
   });
 
 const render = (
-  saveStates: Record<string, 'saved' | 'browser-only' | 'failed' | 'conflict' | 'saving'> = {},
-  savedNoteKeys: ReadonlySet<string> = new Set(),
+  saveStates: Record<string, RecordSaveState> = {},
 ): string =>
   renderToStaticMarkup(
     createElement(SharedWifiCompare, {
       sides: views(),
       loading: false,
       saveStates,
-      savedNoteKeys,
       focusHeading: false,
       onHeadingFocused: () => undefined,
       onLoad: () => undefined,
@@ -53,12 +52,12 @@ describe('SharedWifiCompare', () => {
   });
 
   it('shows the observed storage outcome per side and claims none before a save', () => {
-    expect(text(render())).toContain('No note saved on this case yet');
+    expect(text(render())).toContain('Record for this case: Nothing saved on this case yet');
     const keys = views().map((v) => v.incident.caseKey);
-    const t = text(render({ [keys[0]]: 'saved', [keys[1]]: 'browser-only' }));
-    expect(t).toContain('Saved on server for this browser');
-    expect(t).toContain('Saved in this browser only');
-    expect(text(render({ [keys[0]]: 'failed' }))).toContain('Not saved');
+    const t = text(render({ [keys[0]]: 'saved', [keys[1]]: 'unconfirmed' }));
+    expect(t).toContain('Record for this case: Saved on server');
+    expect(t).toContain('Saved in this browser; server save unconfirmed.');
+    expect(text(render({ [keys[0]]: 'failed' }))).toContain('No save confirmed.');
   });
 
   it('has a focusable heading and event buttons with a 44px touch target', () => {
@@ -72,10 +71,16 @@ describe('SharedWifiCompare', () => {
 });
 
 describe('note status after a reload', () => {
-  it('says a note is loaded when one exists but no save happened in this visit', () => {
+  it('shows the preserved outcome for a loaded record and claims none for a side without one', () => {
     const shared = views()[1];
-    const html = text(render({}, new Set([shared.incident.caseKey])));
-    expect(html).toContain('Note on this case: A note saved earlier is loaded in this browser');
-    expect(html).toContain('Note on this case: No note saved on this case yet');
+    const html = text(render({ [shared.incident.caseKey]: 'unrecorded' }));
+    expect(html).toContain('Record for this case: Saved in this browser; server status not recorded.');
+    expect(html).toContain('Record for this case: Nothing saved on this case yet');
+  });
+
+  it('does not claim a browser copy for a record only the server returned', () => {
+    const html = text(render({ [views()[1].incident.caseKey]: 'server-copy' }));
+    expect(html).toContain('Record for this case: Loaded from the server; this browser has no copy of this version.');
+    expect(html).not.toMatch(/saved in this browser/i);
   });
 });

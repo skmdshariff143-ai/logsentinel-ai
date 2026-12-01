@@ -144,13 +144,13 @@ test("a note on a demo case persists in its own browser context and not in anoth
   await dialogOf(a).getByLabel("Analyst note").fill(note);
   await dialogOf(a).getByRole("button", { name: "Save analyst record" }).click();
   const status = dialogOf(a).getByRole("status");
-  await expect(status).toContainText(/Saved|Not saved/);
+  await expect(status).toContainText(/Saved|Not saved|No save confirmed/);
   const storageMode = (await status.innerText()).trim();
   testInfo.annotations.push({ type: "storage-mode", description: storageMode });
   console.log(`Observed storage mode: ${storageMode}`);
-  expect(storageMode).not.toContain("Not saved");
+  expect(storageMode).not.toMatch(/Not saved|No save confirmed/);
   await a.getByRole("button", { name: "Close investigation details" }).click();
-  await expect(side(a, "shared-ip").getByTestId("wifi-storage-shared-ip")).toContainText(/Saved (on server for this browser|in this browser only)/);
+  await expect(side(a, "shared-ip").getByTestId("wifi-storage-shared-ip")).toHaveText(`Record for this case: ${storageMode}`);
 
   await a.reload();
   await openCase(a);

@@ -15,6 +15,7 @@ import type {
 } from "@/lib/investigation/types";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
+import { savedWhere } from "@/lib/storage/save-outcome";
 import { defaultAnalystRecord } from "@/hooks/useInvestigationStorage";
 import InvestigationBriefPanel from "./InvestigationBriefPanel";
 import StatusDispositionControls, { type SaveIndicatorState } from "./StatusDispositionControls";
@@ -116,6 +117,8 @@ export default function InvestigationDetail({
     normalizedDisposition !== (record?.disposition ?? "Unreviewed") ||
     note !== (record?.note ?? "");
   const saveProblem = saveState === "failed" || saveState === "conflict";
+  const where = saveState === "idle" ? null : savedWhere(saveState);
+  const allSaved = saveState === "idle" || saveState === "saved" || saveState === "saved-server-only";
 
   const confirmDiscard = useCallback(
     () => !dirty || window.confirm("Discard unsaved changes to this investigation?"),
@@ -181,7 +184,12 @@ export default function InvestigationDetail({
       updatedAt: saveProblem ? "" : (record?.updatedAt ?? ""),
       ...(brief ? { brief } : {}),
     };
-    const md = investigationToMarkdown(incident, currentRecord, brief, { unsaved: dirty || saveProblem });
+    const md = investigationToMarkdown(incident, currentRecord, brief, {
+      unsaved: dirty || saveProblem,
+      // "saved" needs no qualifier beside the time
+      savedWhere: saveState === "saved" ? null : where,
+      savedLabel: saveState === "server-copy" ? "record time" : "last saved",
+    });
     const fileName = `investigation-${safeName(incident.id)}-${safeName(incident.sourceIp)}.md`;
     downloadBlob(fileName, md, "text/markdown;charset=utf-8");
   };
@@ -308,11 +316,13 @@ export default function InvestigationDetail({
                 Analyst Judgment
               </h3>
               <p className="text-xs text-slate-400">
-                Stored independently of engine priority and AI brief text. Preserved across refresh, restart, and file re-import.
+                Stored independently of engine priority and AI brief text. The save status shows where this record was stored.
               </p>
             </div>
-            {record?.updatedAt && !saveProblem ? (
-              <span className="text-xs text-slate-500">Last saved: {formatReadableTimestamp(record.updatedAt)}</span>
+            {record?.updatedAt && !saveProblem && saveState !== "saving" ? (
+              <span className="text-xs text-slate-500">
+                {`${saveState === "server-copy" ? "Record time" : "Last saved"}: ${formatReadableTimestamp(record.updatedAt)}${where ? ` (${where})` : ""}`}
+              </span>
             ) : null}
           </div>
 
@@ -341,7 +351,15 @@ export default function InvestigationDetail({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-500">
-              {dirty ? "Unsaved changes" : saveProblem || saveState === "saving" ? "" : "All analyst changes saved"}
+              {dirty
+                ? "Unsaved changes"
+                : saveProblem || saveState === "saving"
+                  ? ""
+                  : !record?.updatedAt
+                    ? "No saved record for this case"
+                    : saveState === "server-copy"
+                      ? "No unsaved changes"
+                      : `All analyst changes saved${allSaved ? "" : " in this browser"}`}
             </span>
             <button
               type="button"
