@@ -192,18 +192,18 @@ describe('saveAnalystRecord save states and ordering', () => {
     expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('saved');
   });
 
-  it('reports browser-only when the server did not persist or is unreachable', async () => {
+  it('separates a server that did not persist from one that is unreachable', async () => {
     vi.stubGlobal('fetch', (_u: string, init: RequestInit) =>
       json({ record: JSON.parse(String(init.body)).record, persistedToDisk: false }),
     );
-    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('browser-only');
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('server-memory');
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
-    expect((await saveAnalystRecord({ ...base, note: 'b' })).state).toBe('browser-only');
+    expect((await saveAnalystRecord({ ...base, note: 'b' })).state).toBe('unconfirmed');
   });
 
-  it('reports failed when the server rejects the record or nothing could be stored', async () => {
+  it('reports refused when the server rejects the record, failed when nothing could be stored', async () => {
     vi.stubGlobal('fetch', () => json({ error: 'too big' }, 413));
-    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('failed');
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('refused-413');
     Object.defineProperty(globalThis, 'window', {
       value: { localStorage: { ...createMockLocalStorage(), setItem: () => { throw new Error('quota'); } } },
       configurable: true,
@@ -223,9 +223,9 @@ describe('saveAnalystRecord save states and ordering', () => {
     expect(readLocalAnalystRecords()['case-1'].note).toBe('my edit');
   });
 
-  it('reports browser-only when the server refuses a new workspace (503)', async () => {
+  it('reports refused when the server refuses a new workspace (503)', async () => {
     vi.stubGlobal('fetch', () => json({ error: 'Server workspace limit reached' }, 503));
-    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('browser-only');
+    expect((await saveAnalystRecord({ ...base, note: 'a' })).state).toBe('refused-503');
   });
 
   it('a late response for an older save never overwrites a newer local note', async () => {

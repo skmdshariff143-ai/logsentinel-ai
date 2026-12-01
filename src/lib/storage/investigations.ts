@@ -5,6 +5,14 @@ import {
   type InvestigationDisposition,
   type InvestigationStatus,
 } from '@/lib/investigation/types';
+import {
+  isRefusedStatus,
+  readStoredOutcomes,
+  SAVE_OUTCOMES_KEY,
+  writeStoredOutcome,
+  type RecordSaveState,
+  type SaveState,
+} from './save-outcome';
 
 export const LS_RECORDS_KEY = 'logsentinel.investigations.v1';
 export const LS_ACTIVE_SESSION_KEY = 'logsentinel.activeSession.v1';
@@ -119,6 +127,7 @@ export function clearLocalAnalystRecords(): void {
   if (!hasBrowserStorage()) return;
   try {
     window.localStorage.removeItem(LS_RECORDS_KEY);
+    window.localStorage.removeItem(SAVE_OUTCOMES_KEY);
   } catch {
     /* ignore storage errors */
   }
@@ -142,23 +151,71 @@ export function mergeAnalystRecords(
   return merged;
 }
 
+/** An edit this tab still holds because no save of it was confirmed. */
+export interface HeldRecord {
+  record: AnalystRecord;
+  state: RecordSaveState;
+  /** For 'conflict': when the newer version was saved. */
+  conflictAt?: string;
+}
+
+/** A failed or conflicting edit that is still the one on screen exists nowhere else this tab can rely on. */
+function isShownUnsaved({ record, state }: HeldRecord, onScreen: AnalystRecord | undefined): boolean {
+  return (state === 'failed' || state === 'conflict') && onScreen?.updatedAt === record.updatedAt;
+}
+
+/** What Retry re-sends. A held record never goes over a newer browser copy, unless it is the unsaved edit on screen. */
+export function retryTarget(
+  held: HeldRecord | undefined,
+  local: AnalystRecord | undefined,
+  onScreen: AnalystRecord | undefined,
+): AnalystRecord | undefined {
+  if (!held) return local;
+  // After a conflict, a reload copies the newer server record into the browser; Retry is still for the edit shown
+  if (isShownUnsaved(held, onScreen)) return held.record;
+  return !local || Date.parse(held.record.updatedAt) >= Date.parse(local.updatedAt) ? held.record : local;
+}
+
+/**
+ * Applies `next` (a load merged into the screen, or the map another tab wrote) without losing an on-screen edit that
+ * only this tab holds. A strictly newer version in `next` leaves the edit shown and returns it as a conflict.
+ */
+export function keepUnsavedEdits(
+  onScreen: Record<string, AnalystRecord>,
+  next: Record<string, AnalystRecord>,
+  held: Record<string, HeldRecord>,
+  browser: Record<string, AnalystRecord>,
+): { records: Record<string, AnalystRecord>; conflicts: Record<string, HeldRecord> } {
+  const records = { ...next };
+  const conflicts: Record<string, HeldRecord> = {};
+  for (const [key, entry] of Object.entries(held)) {
+    const { record, state, conflictAt } = entry;
+    const savingOnlyHere = state === 'saving' && browser[key]?.updatedAt !== record.updatedAt;
+    if (!isShownUnsaved(entry, onScreen[key]) && !(savingOnlyHere && onScreen[key]?.updatedAt === record.updatedAt)) continue;
+    records[key] = record;
+    const newer = next[key]?.updatedAt;
+    if (newer && Date.parse(newer) > Date.parse(conflictAt ?? record.updatedAt)) {
+      conflicts[key] = { record, state: 'conflict', conflictAt: newer };
+    }
+  }
+  return { records, conflicts };
+}
+
 export async function loadAnalystRecords(): Promise<Record<string, AnalystRecord>> {
-  const local = readLocalAnalystRecords();
   try {
     const res = await fetch('/api/investigations', { cache: 'no-store' });
     if (res.ok) {
       const data = (await res.json()) as { records?: Record<string, AnalystRecord> };
-      const merged = mergeAnalystRecords(local, data.records ?? {});
+      // Read after the reply so a save made while it was in flight is not rolled back
+      const merged = mergeAnalystRecords(readLocalAnalystRecords(), data.records ?? {});
       writeLocalAnalystRecords(merged);
       return merged;
     }
   } catch {
     /* offline or server unavailable — keep localStorage records */
   }
-  return local;
+  return readLocalAnalystRecords();
 }
-
-export type SaveState = 'saved' | 'browser-only' | 'failed' | 'conflict';
 
 export interface SaveOutcome {
   record: AnalystRecord;
@@ -167,53 +224,78 @@ export interface SaveOutcome {
   conflictAt?: string;
 }
 
+const PUT_TIMEOUT_MS = 15_000;
+
 // The workspace cookie is HttpOnly, so "a workspace exists" is learned from the first successful PUT response.
 // Until then PUTs run one at a time so two first saves cannot mint two workspaces.
 let workspaceConfirmed = false;
 let bootstrapQueue: Promise<unknown> = Promise.resolve();
 
-interface PutReply {
-  res: Response;
-  data: { record?: AnalystRecord; persistedToDisk?: boolean; stale?: boolean; workspace?: string };
+interface PutData {
+  record?: AnalystRecord;
+  persistedToDisk?: unknown;
+  disabled?: boolean;
+  stale?: boolean;
+  workspace?: string;
 }
 
-async function putRecord(stamped: AnalystRecord): Promise<PutReply> {
-  const reply = await fetch('/api/investigations', {
+interface PutReply {
+  status: number;
+  /** Null for an error status or a body that could not be read. */
+  data: PutData | null;
+}
+
+async function putRecord(stamped: AnalystRecord, timeoutMs: number): Promise<PutReply> {
+  const res = await fetch('/api/investigations', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ record: stamped }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
-  const data = reply.ok ? ((await reply.json()) as PutReply['data']) : {};
-  if (reply.ok && data.workspace) workspaceConfirmed = true;
-  return { res: reply, data };
+  const data = res.ok ? ((await res.json()) as PutData | null) : null;
+  if (data?.workspace) workspaceConfirmed = true;
+  return { status: res.status, data };
 }
 
-function putSerializedUntilWorkspaceExists(stamped: AnalystRecord): Promise<PutReply> {
-  if (workspaceConfirmed) return putRecord(stamped);
-  const run = bootstrapQueue.then(() => putRecord(stamped));
+function putSerializedUntilWorkspaceExists(stamped: AnalystRecord, timeoutMs: number): Promise<PutReply> {
+  if (workspaceConfirmed) return putRecord(stamped, timeoutMs);
+  const run = bootstrapQueue.then(() => putRecord(stamped, timeoutMs));
   bootstrapQueue = run.catch(() => undefined);
   return run;
 }
 
-export async function saveAnalystRecord(record: AnalystRecord): Promise<SaveOutcome> {
-  const stamped: AnalystRecord = { ...record, updatedAt: new Date().toISOString() };
-  const localOk = writeLocalAnalystRecords({ ...readLocalAnalystRecords(), [stamped.caseKey]: stamped });
-  const browserState: SaveState = localOk ? 'browser-only' : 'failed';
+/** What the server's reply proves. Only a boolean persistedToDisk or a known refusal counts as an answer. */
+function classifyReply({ status, data }: PutReply): SaveState {
+  if (isRefusedStatus(status)) return `refused-${status}`;
+  if (typeof data?.persistedToDisk !== 'boolean') return 'unconfirmed';
+  if (data.stale) return 'conflict';
+  if (data.persistedToDisk) return 'saved';
+  return data.disabled ? 'server-off' : 'server-memory';
+}
 
+export async function saveAnalystRecord(
+  record: AnalystRecord,
+  { updatedAt = new Date().toISOString(), timeoutMs = PUT_TIMEOUT_MS } = {},
+): Promise<SaveOutcome> {
+  const stamped: AnalystRecord = { ...record, updatedAt };
+  const key = stamped.caseKey;
+  const localOk = writeLocalAnalystRecords({ ...readLocalAnalystRecords(), [key]: stamped });
+  // Written before sending, so a reload in the middle of a save never reads as saved on the server
+  if (localOk) writeStoredOutcome(key, { state: 'unconfirmed', updatedAt });
+
+  let reply: PutReply = { status: 0, data: null };
   try {
-    const { res, data } = await putSerializedUntilWorkspaceExists(stamped);
-    if (res.status === 503) return { record: stamped, state: browserState };
-    if (!res.ok) return { record: stamped, state: 'failed' };
-    // A newer server copy means this write was ignored: keep the local edit pending instead of reporting success
-    if (data.stale) return { record: stamped, state: 'conflict', conflictAt: data.record?.updatedAt };
-    const saved = data.record ?? stamped;
-    // A late response must not roll back a newer local save for the same case
-    const current = readLocalAnalystRecords()[saved.caseKey];
-    if (!current || Date.parse(current.updatedAt) <= Date.parse(saved.updatedAt)) upsertLocalAnalystRecord(saved);
-    return { record: saved, state: data.persistedToDisk ? 'saved' : browserState };
+    reply = await putSerializedUntilWorkspaceExists(stamped, timeoutMs);
   } catch {
-    return { record: stamped, state: browserState };
+    /* network error, timeout or unreadable body: the server may or may not have the record */
   }
+  const answer = classifyReply(reply);
+  let state: SaveState = answer;
+  if (!localOk && answer !== 'conflict') state = answer === 'saved' ? 'saved-server-only' : 'failed';
+  // A newer save of this case owns the stored entry, so a late older reply leaves it alone
+  if (localOk && readStoredOutcomes()[key]?.updatedAt === updatedAt) writeStoredOutcome(key, { state, updatedAt });
+  // The browser copy keeps what was sent; a conflict also keeps the local edit instead of the newer server copy
+  return { record: stamped, state, ...(state === 'conflict' ? { conflictAt: reply.data?.record?.updatedAt } : {}) };
 }
 
 export function saveActiveSession(session: ActiveSession): void {

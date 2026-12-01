@@ -49,6 +49,9 @@ describe('Markdown export safety and honesty', () => {
   it('states unsaved work instead of inventing a save time', () => {
     expect(investigationToMarkdown(top, { ...record, updatedAt: '' }, null, { unsaved: true })).toContain('**Last updated:** Unsaved changes — not yet saved\n');
     expect(investigationToMarkdown(top, record, null, { unsaved: true })).toMatch(/Unsaved changes — not yet saved \(last saved .*2026/);
+    const serverCopy = investigationToMarkdown(top, record, null, { unsaved: true, savedLabel: 'record time' });
+    expect(serverCopy).toMatch(/Unsaved changes — not yet saved \(record time .*2026/);
+    expect(serverCopy).not.toContain('last saved');
     expect(investigationToMarkdown(top, { ...record, updatedAt: '' })).toContain('**Last updated:** Not saved yet');
   });
 

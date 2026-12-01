@@ -40,7 +40,7 @@ async function uploadMixed(page: Page) {
 async function saveNote(page: Page, note: string) {
   await noteBox(page).fill(note);
   await saveButton(page).click();
-  await expect(dialogOf(page).getByRole("status").filter({ hasText: /Saved|Not saved/ })).toHaveText("Saved on server");
+  await expect(dialogOf(page).getByRole("status").filter({ hasText: /Saved|Not saved|No save confirmed/ })).toHaveText("Saved on server");
 }
 
 async function expectNoPageScroll(page: Page) {
@@ -556,7 +556,9 @@ test.describe("with the server AI budget exhausted", () => {
   test("the real server falls back to local output and says why", async ({ page }) => {
     await gotoHydrated(page);
     const status = page.locator("header").getByRole("status");
-    await expect(status).toHaveText("local engine ready · Gemini key configured (reachability not checked)");
+    await expect(status).toHaveText(
+      "local engine ready · Gemini key configured (reachability not checked)Configuration only",
+    );
     await uploadMixed(page);
     await openTopCase(page);
     const dialog = dialogOf(page);

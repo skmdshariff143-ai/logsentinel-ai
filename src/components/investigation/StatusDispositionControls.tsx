@@ -8,7 +8,7 @@ import {
   type InvestigationDisposition,
   type InvestigationStatus,
 } from "@/lib/investigation/types";
-import type { SaveState } from "@/lib/storage/investigations";
+import { HELD_UNTIL_RELOAD, canRetry, outcomeText, type RecordSaveState } from "@/lib/storage/save-outcome";
 
 const STATUS_META: Record<InvestigationStatus, { description: string; tone: string }> = {
   New: {
@@ -217,45 +217,50 @@ export function DispositionInput({
   );
 }
 
-export type SaveIndicatorState = SaveState | "saving" | "idle";
+export type SaveIndicatorState = RecordSaveState | "idle";
 
-const SAVE_COPY: Record<Exclude<SaveIndicatorState, "idle">, { text: string; tone: string }> = {
-  saving: { text: "Saving...", tone: "text-slate-400" },
-  saved: { text: "Saved on server", tone: "text-emerald-400" },
-  "browser-only": {
-    text: "Saved in this browser only (server storage unavailable or disabled)",
-    tone: "text-amber-300",
-  },
-  failed: { text: "Not saved. Your text is kept here.", tone: "text-red-400" },
-  conflict: { text: "Not saved: a newer version of this note exists. Your text is kept here.", tone: "text-red-400" },
-};
+function saveTone(state: RecordSaveState): string {
+  if (state === "saving") return "text-slate-400";
+  if (state === "failed" || state === "conflict") return "text-red-400";
+  return state === "saved" ? "text-emerald-400" : "text-amber-300";
+}
 
 export function SaveStatusIndicator({
   state,
   onRetry,
+  onUseNewer,
   conflictAt,
 }: {
   state: SaveIndicatorState;
   onRetry?: () => void;
+  onUseNewer?: () => void;
   conflictAt?: string;
 }) {
-  const copy = state === "idle" ? null : SAVE_COPY[state];
   const text =
-    copy && state === "conflict" && conflictAt
-      ? `Not saved: a newer version of this note exists (saved ${new Date(conflictAt).toLocaleTimeString()}). Your text is kept here.`
-      : copy?.text;
+    state === "conflict" && conflictAt
+      ? `Not saved: a newer version of this note exists (saved ${new Date(conflictAt).toLocaleTimeString()}). ${HELD_UNTIL_RELOAD}`
+      : state !== "idle" && outcomeText(state);
   return (
     <div role="status" aria-live="polite" className="min-h-4 text-xs">
-      {copy && (
-        <span className={`inline-flex items-center gap-2 ${copy.tone}`}>
+      {state !== "idle" && (
+        <span className={`inline-flex flex-wrap items-center gap-2 ${saveTone(state)}`}>
           {text}
-          {(state === "failed" || state === "conflict") && onRetry && (
+          {canRetry(state) && onRetry && (
             <button
               type="button"
               onClick={onRetry}
-              className="rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
+              className="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
             >
               Retry save
+            </button>
+          )}
+          {state === "conflict" && onUseNewer && (
+            <button
+              type="button"
+              onClick={onUseNewer}
+              className="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-100 hover:bg-slate-700"
+            >
+              Use newer version
             </button>
           )}
         </span>
@@ -272,6 +277,7 @@ export default function StatusDispositionControls({
   disabled = false,
   saveState = "idle",
   onRetrySave,
+  onUseNewer,
   conflictAt,
 }: {
   status: InvestigationStatus;
@@ -281,6 +287,7 @@ export default function StatusDispositionControls({
   disabled?: boolean;
   saveState?: SaveIndicatorState;
   onRetrySave?: () => void;
+  onUseNewer?: () => void;
   conflictAt?: string;
 }) {
   return (
@@ -290,7 +297,7 @@ export default function StatusDispositionControls({
         <DispositionInput value={disposition} onChange={onDispositionChange} disabled={disabled} />
       </div>
       <div className="mt-2">
-        <SaveStatusIndicator state={saveState} onRetry={onRetrySave} conflictAt={conflictAt} />
+        <SaveStatusIndicator state={saveState} onRetry={onRetrySave} onUseNewer={onUseNewer} conflictAt={conflictAt} />
       </div>
     </div>
   );

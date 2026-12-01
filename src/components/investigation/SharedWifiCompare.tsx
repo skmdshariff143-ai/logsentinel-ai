@@ -7,7 +7,7 @@ import { SHARED_WIFI_DEMO_SIDES, type DemoSideId, type SharedWifiSideView } from
 import type { LoginLinkStatus } from "@/lib/investigation/types";
 import { Empty } from "@/components/dashboard/ui";
 import { EVENT_REF_BUTTON } from "@/lib/client/theme";
-import type { RecordSaveState } from "@/hooks/useInvestigationStorage";
+import { outcomeText, type RecordSaveState } from "@/lib/storage/save-outcome";
 
 const STATUS_LABEL: Record<LoginLinkStatus, string> = {
   linked: "Linked",
@@ -20,26 +20,10 @@ const STATUS_CLASS: Record<LoginLinkStatus, string> = {
   "not-linked": "border-slate-600 bg-slate-800 text-slate-300",
 };
 const MAX_REFS_SHOWN = 8;
-// What the save hook actually reported for the demo case; nothing is claimed before a save happens.
-const STORAGE_OUTCOME: Record<RecordSaveState, string> = {
-  saving: "Saving...",
-  saved: "Saved on server for this browser",
-  "browser-only": "Saved in this browser only",
-  failed: "Not saved",
-  conflict: "Not saved",
-};
-
-// A save made in this visit reports its real outcome; after a reload only "a note is loaded" is known.
-export function noteStatus(storage: RecordSaveState | undefined, hasSavedNote: boolean): string {
-  if (storage) return STORAGE_OUTCOME[storage];
-  return hasSavedNote ? "A note saved earlier is loaded in this browser" : "No note saved on this case yet";
-}
-
 export default function SharedWifiCompare({
   sides,
   loading,
   saveStates,
-  savedNoteKeys,
   focusHeading,
   onHeadingFocused,
   onLoad,
@@ -48,8 +32,6 @@ export default function SharedWifiCompare({
   sides: SharedWifiSideView[] | null;
   loading: boolean;
   saveStates: Record<string, RecordSaveState>;
-  /** caseKeys that already have a non-empty analyst note loaded (from the server or this browser). */
-  savedNoteKeys: ReadonlySet<string>;
   focusHeading: boolean;
   onHeadingFocused: () => void;
   onLoad: () => void;
@@ -99,7 +81,6 @@ export default function SharedWifiCompare({
             key={v.side}
             view={v}
             storage={saveStates[v.incident.caseKey]}
-            hasSavedNote={savedNoteKeys.has(v.incident.caseKey)}
             onOpenEvent={onOpenEvent}
           />
         ))}
@@ -111,12 +92,10 @@ export default function SharedWifiCompare({
 function Side({
   view,
   storage,
-  hasSavedNote,
   onOpenEvent,
 }: {
   view: SharedWifiSideView;
   storage: RecordSaveState | undefined;
-  hasSavedNote: boolean;
   onOpenEvent: (side: DemoSideId, eventId: string, trigger: HTMLElement) => void;
 }) {
   const { link, incident, side } = view;
@@ -187,7 +166,7 @@ function Side({
       </div>
 
       <p data-testid={`wifi-storage-${side}`} className="text-xs text-slate-400">
-        {`Note on this case: ${noteStatus(storage, hasSavedNote)}`}
+        {`Record for this case: ${storage ? outcomeText(storage) : "Nothing saved on this case yet"}`}
       </p>
 
       {view.reviewRules.length > 0 && (
