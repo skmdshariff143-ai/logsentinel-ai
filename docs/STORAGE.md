@@ -9,7 +9,19 @@ Analyst records (status, disposition, note) are keyed by `caseKey`. There is no 
 | Browser | `localStorage` key `logsentinel.investigations.v1` | Until the browser data is cleared | Only that browser profile |
 | Server | `.data/investigations.<workspaceId>.json` (base path overridable with `LOGSENTINEL_STORE_FILE`) | Survives refresh and server restart on a host with a writable disk | Only the browser that holds the workspace cookie |
 
-Every save writes to the browser first, then to the server. Records are merged by newest `updatedAt` on load.
+Every save writes to the browser first, then sends the record to the server. Records are merged by newest `updatedAt` on load.
+
+## What the server receives
+
+In every mode, each save sends the whole record in a `PUT /api/investigations` request body: case key, status, disposition, **note text**, timestamp and the saved brief if there is one. No setting stops the browser from sending it.
+
+| Mode | What the server does with it | Reply |
+|---|---|---|
+| Server storage on, writable disk | Writes it to the workspace file. | `persistedToDisk: true` |
+| Server storage on, disk write fails (read-only hosts such as Vercel) | May keep a temporary copy in the memory of that server instance. It is not durable, is not shared with other instances and is scoped by the workspace cookie: while that instance lives, `GET` can return it to a browser holding the cookie. | `persistedToDisk: false` |
+| `INVESTIGATION_STORAGE=browser` | Parses and validates it and echoes it back. The app writes nothing to disk or memory, sets no cookie and does not log the body. A route test checks this. What the hosting platform itself logs is outside the app and was not checked. | `persistedToDisk: false, disabled: true` |
+
+A request refused by the rate limit, a size limit, validation or the workspace limit has also reached the server.
 
 ## Workspace boundary
 
@@ -20,16 +32,29 @@ Every save writes to the browser first, then to the server. Records are merged b
 
 ## Save states shown in the UI
 
-- Saved on server: written to the workspace file.
-- Saved in this browser only: server storage is disabled (`INVESTIGATION_STORAGE=browser`), the host disk is read-only (serverless), or the server is unreachable.
-- Not saved: the server rejected the record, or the browser could not store it. The text stays on screen and Retry save re-sends it.
-- Not saved, conflict: the server already holds a newer version of that note (shown with its save time). Your text is not overwritten and stays pending; Retry save re-stamps it and replaces the newer copy.
+"Saved" names only storage that acknowledged the save.
+
+| What happened | Text shown | Retry |
+|---|---|---|
+| Server wrote the file | Saved on server | no |
+| Server wrote the file, browser storage failed | Saved on server. This browser could not keep a copy. | no |
+| Browser saved, server could not write to disk | Saved in this browser. The server could not save it to disk; it received the note and may keep a temporary copy. | no |
+| Browser saved, server storage off | Saved in this browser. Server storage is off: the note was sent to the server but not stored. | no |
+| Browser saved, reply lost or unreadable (network error, 15 second timeout, malformed 2xx, 408/502/504 or any other unlisted error status) | Saved in this browser; server save unconfirmed. | yes |
+| Browser saved, server refused (400, 413, 429, 500, 503) | Saved in this browser. The server did not save it: (reason). | 429, 500, 503 |
+| Neither acknowledged a durable save (includes a lost reply when the browser write also failed, where the server may still have the record) | No save confirmed. Your text is kept here. | yes |
+| The server holds a newer version | Not saved: a newer version of this note exists (with its save time). Your text is kept here. Retry re-stamps it and replaces the newer copy. | yes |
+| Loaded from the server, and this browser has no copy of that version | Loaded from the server; this browser has no copy of this version. | no |
+
+A failed, conflicting or in-progress edit that only this tab holds stays on screen, with Retry, when another tab writes or clears browser storage or records are reloaded. (A conflict can show Retry while an earlier request is still open; only the latest save's reply is applied.) If the incoming version of that case is strictly newer, the edit is shown as a conflict first, so Retry never replaces a newer note this tab has received without that warning. This also applies when the server had accepted the older save before the newer one was written. An open form does not reload when another tab saves a case it holds no unsaved copy of, and Save there can replace that newer note without a warning.
+
+The last outcome of each case is kept in `localStorage` (`logsentinel.saveOutcomes.v1`: state and record time, no note text) and shown again after a refresh, on the detail screen, the "Last saved" line and the shared Wi-Fi comparison. It applies only to the exact record version it was written for. "Unconfirmed" is written before the request is sent, so a refresh during a save never reads as saved on the server. Loading records from the server never upgrades an outcome. If the browser could not write the record, no outcome is stored. A record with no stored outcome shows "Saved in this browser; server status not recorded." only when the browser holds that exact version. That includes notes saved by the previous release, which kept no outcome: even one it showed as "Saved on server" now makes no server claim (checked by saving with that release and opening it with this one). A case with no saved record shows "No saved record for this case". If the browser could not keep a copy and the reply was lost, a refresh shows either that, when the server never got the record, or the server-only wording below, when it did. Otherwise, such as a record that came only from the server, it shows "Loaded from the server; this browser has no copy of this version." with "Record time" instead of "Last saved"; this does not say the server wrote it to disk, because a load may return its temporary memory copy. Markdown exports state where the save landed beside the save time unless the server confirmed it on disk; "Unsaved changes" marks unsaved edits, failed saves and conflicts.
 
 ## Settings
 
-- `INVESTIGATION_STORAGE=browser` turns server storage off; all notes stay in `localStorage`. Leave it empty for the default (server storage on).
+- `INVESTIGATION_STORAGE=browser` turns server storage off: notes are stored only in `localStorage`, but each save still sends the record to the server, which does not store it. Leave it empty for the default (server storage on).
 - `LOGSENTINEL_STORE_FILE` moves the base store path.
-- `MAX_WORKSPACES` (default 500) caps server workspace files. Beyond it a first save gets 503 and the note stays browser-only; existing workspaces keep saving.
+- `MAX_WORKSPACES` (default 500) caps server workspace files. Beyond it a first save gets 503 and the server does not store the note; existing workspaces keep saving.
 
 ## Limits
 

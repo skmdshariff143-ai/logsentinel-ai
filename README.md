@@ -20,7 +20,7 @@ LogSentinel AI separates deterministic detection from advisory AI synthesis:
 
 - **One-click sample investigation**: Load `public/samples/sample-investigation.log` (synthetic SSH dataset containing a compromised single-account brute force, multi-account credential stuffing, a focused brute force, and a benign office NAT window).
 - **Ranked incident queue & detail workbench**: Immediately highlights the top-ranked incident and its plain-English reason, plus ordered event timelines, rule matches with exact thresholds, observed counts, time windows, and canonical `EVT-xxxx` event IDs.
-- **Persistent analyst judgment**: Save notes, status (`New`, `Investigating`, `Closed`), and disposition (`Expected activity`, `Needs further review`, `Confirmed malicious`, `False positive`) persisted through `/api/investigations` to a per-browser workspace file under `.data/` and to browser `localStorage`, keyed by deterministic content fingerprint so refreshing, restarting the server, or re-importing the same file preserves analyst work. Details are in [docs/STORAGE.md](docs/STORAGE.md).
+- **Persistent analyst judgment**: Save notes, status (`New`, `Investigating`, `Closed`), and disposition (`Expected activity`, `Needs further review`, `Confirmed malicious`, `False positive`) saved to browser `localStorage` and sent to `/api/investigations`, which writes a per-browser workspace file under `.data/` when it can. Records are keyed by a deterministic content fingerprint, so re-importing the same file finds whatever copy was stored; the save status says where that is. Details are in [docs/STORAGE.md](docs/STORAGE.md).
 - **Compare two investigations**: Side-by-side comparison of any two incidents or an incident vs. a benign activity window across six consistent dimensions (time window & attempts, accounts & sources, failures & post-failure successes, rules & thresholds, historical baseline & anomaly score, and supporting `EVT-xxxx` IDs), plus a live **"Why these cases differ"** explanation.
 - **Optional Gemini investigation brief**: Server-side `POST /api/brief` using `@google/genai` (`gemini-4-hydrogen` by default) fills four sections (*Observed facts*, *Possible interpretation*, *Missing evidence*, *Next manual check*), keeps priority and analyst decisions independent, and falls back to a **Local evidence summary** without a key. See [AI use](#ai-use-and-what-is-checked).
 - **Markdown evidence export**: Export any investigation as a `.md` report containing dataset source, explicit synthetic-data notice, time window, rule findings, anomaly/baseline details, brief observations, analyst note/disposition, and ordered event evidence matching the screen.
@@ -87,7 +87,7 @@ If the account or timestamp is missing on the failures, the result is "uncertain
 
 **Event IDs.** `EVT-0001` to `EVT-9999` are unchanged. `EVT-10000` to `EVT-20000` cover the 20,000-line input limit (`src/lib/investigation/eventId.ts`).
 
-**Save status.** Each note shows one of: saved on server, saved in this browser only, or not saved (with a Retry button). Server saves are scoped by a per-browser workspace cookie. See [docs/STORAGE.md](docs/STORAGE.md).
+**Save status.** Each note shows what storage acknowledged: saved on server, saved in this browser (with whether the server could not write it to disk, has storage off, refused it, or did not confirm it), or not saved. A record that only the server returned is shown as loaded from the server, with no browser copy of that version. The last outcome is kept across a refresh, and saves that could succeed on a second try have a Retry button. Every save sends the record, including the note, to the server, even when server storage is off. Server saves are scoped by a per-browser workspace cookie. See [docs/STORAGE.md](docs/STORAGE.md).
 
 ![Linked timeline for a 10,014-line log: carol from 203.0.113.50, failures EVT-10008 to EVT-10013 linked to the login EVT-10014, 60s after the first failure, inside the 900s window](docs/screenshots/linked-timeline.jpg)
 
@@ -175,11 +175,11 @@ The scenarios are few and written by the same author as the detector. Method and
 
 ## Observed results (2026-12-01, this Windows machine)
 
-- `npm test`: vitest, 47 files, 559 tests passed.
+- `npm test`: vitest, 50 files, 620 tests passed.
 - `npm run lint`: eslint clean.
 - `npx tsc --noEmit`: clean.
 - `npm run build`: succeeded.
-- `npm run test:e2e`: Playwright, 23 of 23 passed in Edge. It also starts a second local server with a fake key and a zero AI budget, so no provider is called.
+- `npm run test:e2e`: Playwright, 36 of 36 passed in Edge. It also starts a second local server with a fake key and a zero AI budget, so no provider is called.
 
 ## Limitations
 
@@ -203,13 +203,13 @@ The scenarios are few and written by the same author as the detector. Method and
 - Detection groups by source, so there is one case per source IP.
 - The link window is fixed at 15 minutes.
 - There is no authentication, and notes are scoped per browser. The workspace cookie identifies a browser, not a person. Clearing cookies loses access to the server-side notes.
-- Server notes use a local JSON file, so this is not suitable for multi-instance deployments. On read-only hosts such as Vercel, notes are saved in the browser only and the UI says so.
+- Server notes use a local JSON file, so this is not suitable for multi-instance deployments. On read-only hosts such as Vercel the server still receives each note and may keep a temporary in-memory copy per instance, scoped by the workspace cookie. That copy is not durable; the lasting copy is the one in the browser, and the UI says so.
 - Legacy shared notes (from before workspaces) are claimed by the first browser that saves.
 - Saved briefs from earlier versions are flagged, not rewritten.
 - When the syslog month drops by six or more (December to January), the parser moves to the next year. If lines across New Year arrive shuffled, a late December line can be given the following year and a link can be missed.
 - Per-IP limits trust proxy headers (see [Request limits](#request-limits)). Each limiter remembers at most 2,000 addresses, so a client that invents many can push others out. The workspace cap (`MAX_WORKSPACES`, default 500) counts files on disk only, so on a read-only host it does not limit the in-memory fallback.
 - A note that hit a save conflict is kept only until the page reloads; after a reload the newer server copy wins.
-- A slow or hung first save holds later saves in the queue until the browser gives up (no request timeout).
+- A save request is given up after 15 seconds and shown as unconfirmed. Until a first save succeeds, saves are sent one at a time, so each queued save ahead can add up to 15 seconds of waiting.
 - When more than 50 failures fall inside the window, only the 50 most recent event IDs are kept as citations; the count stays exact.
 - Category labels such as "Brute Force" still come from the rule engine's category names.
 - The detail dialog opened from the shared Wi-Fi comparison has no "Compare" button. The Compare tab only covers the loaded dataset.
@@ -231,7 +231,7 @@ Start the app, then open `http://localhost:3000` and click **Load sample investi
 npm run dev
 ```
 
-Optional: keep notes in the browser only (no server file). Run these two commands in the same PowerShell window:
+Optional: turn server note storage off (no server file; each save is still sent to the server, which does not store it). Run these two commands in the same PowerShell window:
 
 ```powershell
 $env:INVESTIGATION_STORAGE = "browser"

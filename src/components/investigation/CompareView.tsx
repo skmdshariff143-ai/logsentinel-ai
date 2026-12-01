@@ -7,12 +7,15 @@ import { SEV } from "@/lib/client/theme";
 import { downloadBlob, safeName } from "@/lib/report/csv";
 import { investigationToMarkdown } from "@/lib/report/markdown";
 import { Empty } from "@/components/dashboard/ui";
-import type { RecordSaveState } from "@/hooks/useInvestigationStorage";
+import { savedWhere, type RecordSaveState } from "@/lib/storage/save-outcome";
 
 /** Same labelling as the detail export: after a failed or conflicting save the stored time is not a save time. */
 export function compareExport(c: InvestigationCase, record: AnalystRecord | null, saveState?: RecordSaveState): string {
   const unsaved = saveState === "failed" || saveState === "conflict";
-  return investigationToMarkdown(c, record && unsaved ? { ...record, updatedAt: "" } : record, null, { unsaved });
+  return investigationToMarkdown(c, record && unsaved ? { ...record, updatedAt: "" } : record, null, {
+    unsaved,
+    savedWhere: saveState && saveState !== "saved" ? savedWhere(saveState) : null,
+  });
 }
 
 export default function CompareView({

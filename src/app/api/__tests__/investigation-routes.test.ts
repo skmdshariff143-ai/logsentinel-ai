@@ -212,7 +212,7 @@ describe('/api/brief and /api/investigations routes', () => {
     expect(body.record.note).toBe('newer');
   });
 
-  it('keeps notes browser-only when server storage is disabled', async () => {
+  it('does not store notes on the server when server storage is disabled', async () => {
     vi.stubEnv('INVESTIGATION_STORAGE', 'browser');
     const res = await invPut(putReq({ caseKey: 'case-1', note: 'local only' }));
     const body = await res.json();

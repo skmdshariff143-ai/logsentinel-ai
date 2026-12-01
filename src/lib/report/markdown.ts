@@ -35,15 +35,21 @@ export function investigationToMarkdown(
   incident: InvestigationCase,
   record?: AnalystRecord | null,
   briefOverride?: InvestigationBrief | null,
-  { unsaved = false }: { unsaved?: boolean } = {},
+  {
+    unsaved = false,
+    savedWhere = null,
+    savedLabel = 'last saved',
+  }: { unsaved?: boolean; savedWhere?: string | null; savedLabel?: 'last saved' | 'record time' } = {},
 ): string {
   const brief = briefOverride ?? record?.brief ?? null;
   const status = record?.status ?? 'New';
   const disposition = record?.disposition ?? 'Unreviewed';
   const note = record?.note?.trim() ? record.note : '';
-  const savedAt = record?.updatedAt ? formatReadableTimestamp(record.updatedAt) : '';
+  const savedAt = record?.updatedAt
+    ? `${formatReadableTimestamp(record.updatedAt)}${savedWhere ? ` — ${savedWhere}` : ''}`
+    : '';
   const updatedAt = unsaved
-    ? `Unsaved changes — not yet saved${savedAt ? ` (last saved ${savedAt})` : ''}`
+    ? `Unsaved changes — not yet saved${savedAt ? ` (${savedLabel} ${savedAt})` : ''}`
     : savedAt || 'Not saved yet';
 
   const lines: string[] = [];
